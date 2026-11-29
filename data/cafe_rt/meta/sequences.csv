@@ -1,0 +1,7 @@
+seq,place,split,cams,clips,frames,fps,duration_s,gt_ids_per_cam,links_per_cam,rows_per_class
+E_s01,E,dev,13 14 15 16,23-31,315,4.995,63.1,16 20 16 18,77 75 78 70,Individual=5470; TakingSelfie=2063; Fighting=1661; Working/Studying=1564; Queueing=1450; Ordering=481
+E_s02,E,dev,13 14 15 16,324-332,315,4.995,63.1,19 18 23 16,79 79 73 69,Individual=6143; Fighting=3360; Working/Studying=1680; Ordering=874; TakingSelfie=560; Queueing=455
+E_s03,E,dev,13 14 15 16,130-138,309,4.995,61.9,13 18 15 13,84 81 81 76,Individual=7460; Working/Studying=2861; Eating/Drinking=2151; Queueing=484
+F_s01,F,test,5 6 7 8,23-31,294,4.995,58.9,16 15 12 15,77 83 87 75,Individual=6559; Fighting=4118; Queueing=922; TakingSelfie=408; Ordering=305
+F_s02,F,test,5 6 7 8,183-191,294,4.995,58.9,12 17 12 13,60 80 86 74,Individual=9929; Queueing=1427
+F_s03,F,test,5 6 7 8,526-534,294,4.995,58.9,13 17 21 13,71 79 85 61,Individual=5331; TakingSelfie=2406; Working/Studying=2204; Queueing=846; Ordering=704

@@ -1,0 +1,135 @@
+import argparse
+import csv
+import json
+import os
+import sys
+import tempfile
+import webbrowser
+from collections import Counter
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from zones import validate
+
+SEQ_DIR = ROOT / "data" / "cafe_rt" / "sequences"
+OUT_DIR = ROOT / "outputs"
+PAGE = Path(__file__).with_name("zone_tool.html")
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Masa / kasa / personel / sıra / ayna alanlarını tarayıcıda etiketleme")
+    parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8780)),
+                        help="doluysa sonraki boş port kullanılır")
+    parser.add_argument("--no-browser", action="store_true", help="tarayıcıyı otomatik açma")
+    return parser.parse_args()
+
+
+def cam_dirs():
+    """(sekans, kamera) -> klasör; sadece bu klasörlere erişilir."""
+    return {(s.name, int(c.name[3:])): c for s in sorted(SEQ_DIR.iterdir()) for c in sorted(s.glob("cam*"))}
+
+
+def clearest_frame(seq, cam, n_frames):
+    """En az kişinin takip edildiği kare (outputs'taki tracks.csv'den); yoksa ilk kare. Pipeline track'leri birkaç kare
+    sonra çizdiği için ilk kareler boş görünür, onlar atlanır."""
+    tracks = OUT_DIR / "pose_tracking_lstm" / f"{seq}_cam{cam:02d}" / "tracks.csv"
+    if not tracks.exists():
+        return 1
+    counts = Counter(int(r["frame"]) for r in csv.DictReader(open(tracks)))
+    first = min(counts, default=1)
+    return min(range(first, n_frames + 1), key=lambda f: (counts[f], f))
+
+
+def load_zones(cam_dir):
+    path = cam_dir / "zones.json"
+    return validate(json.loads(path.read_text(encoding="utf-8")), legacy=True) if path.exists() else {}
+
+
+class Handler(BaseHTTPRequestHandler):
+    dirs = cam_dirs()
+
+    def log_message(self, *args):
+        pass
+
+    def send(self, body, ctype="application/json", code=200):
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def target(self, query):
+        q = parse_qs(query)
+        try:
+            return self.dirs.get((q["seq"][0], int(q["cam"][0])))
+        except (KeyError, ValueError):
+            return None
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        if url.path == "/":
+            return self.send(PAGE.read_bytes(), "text/html; charset=utf-8")
+        if url.path == "/api/items":
+            items = []
+            for (seq, cam), d in self.dirs.items():
+                saved = load_zones(d)
+                n = len(list((d / "frames").glob("*.jpg")))
+                items.append({"seq": seq, "cam": cam, "frames": n, "clearest": clearest_frame(seq, cam, n),
+                              "zones": len(saved.get("zones", [])), "done": saved.get("done", False)})
+            return self.send(items)
+        d = self.target(url.query)
+        if d is None:
+            return self.send({"error": "bulunamadı"}, code=404)
+        if url.path == "/api/zones":
+            return self.send(load_zones(d))
+        if url.path == "/frame":
+            frame = int(parse_qs(url.query).get("frame", ["1"])[0])
+            path = d / "frames" / f"{frame:06d}.jpg"
+            if path.exists():
+                return self.send(path.read_bytes(), "image/jpeg")
+        self.send({"error": "bulunamadı"}, code=404)
+
+    def do_POST(self):
+        url = urlparse(self.path)
+        d = self.target(url.query)
+        if url.path != "/api/zones" or d is None:
+            return self.send({"error": "bulunamadı"}, code=404)
+        try:
+            data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            validate(data, previous=load_zones(d).get("zones", []))
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=d, delete=False) as output:
+                json.dump(data, output, indent=1)
+            Path(output.name).replace(d / "zones.json")
+        except (KeyError, ValueError, TypeError, AttributeError) as exc:
+            return self.send({"error": str(exc)}, code=400)
+        self.send({"ok": True})
+
+
+def main():
+    args = parse_args()
+    ThreadingHTTPServer.allow_reuse_address = False  # Windows'ta açıkken başka bir sunucunun portunu paylaşabiliyor
+    for port in range(args.port, args.port + 20):
+        try:
+            server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+            break
+        except OSError:
+            continue
+    else:
+        raise SystemExit("Boş port bulunamadı")
+    url = f"http://127.0.0.1:{port}/"
+    print(f"Etiketleme aracı: {url}  (kapatmak için Ctrl+C)")
+    if not args.no_browser:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

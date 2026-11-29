@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Alan Etiketleme</title>
+<style>
+  :root {
+    --bg: #15171c; --panel: #1d2027; --panel2: #252933; --line: #323745; --text: #e6e8ee; --muted: #8a90a0;
+    --accent: #4f8cff; --ok: #3fb97a; --warn: #e0a43a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 220px 1fr 260px; grid-template-rows: 52px 1fr;
+         background: var(--bg); color: var(--text); font: 13px/1.4 "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+  header { grid-column: 1 / 4; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: var(--panel);
+           border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 14px; margin: 0 12px 0 0; font-weight: 600; }
+  .types { display: flex; gap: 6px; }
+  .type { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px;
+          background: var(--panel2); color: var(--text); cursor: pointer; font: inherit; }
+  .type.active { border-color: var(--c); box-shadow: 0 0 0 1px var(--c) inset; }
+  .type i { width: 10px; height: 10px; border-radius: 2px; background: var(--c); }
+  .type kbd, .help kbd { color: var(--muted); font: 11px Consolas, monospace; }
+  .spacer { flex: 1; }
+  #status { color: var(--muted); min-width: 110px; text-align: right; }
+  #status.saved { color: var(--ok); }
+  aside { background: var(--panel); overflow-y: auto; }
+  #left { border-right: 1px solid var(--line); }
+  #right { border-left: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 14px; }
+  .group { padding: 8px 12px 4px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+  .item { display: flex; justify-content: space-between; padding: 7px 12px; cursor: pointer; border-left: 3px solid transparent; }
+  .item:hover { background: var(--panel2); }
+  .item.active { background: var(--panel2); border-left-color: var(--accent); }
+  .item .st { color: var(--muted); font-size: 12px; }
+  .item .st.done { color: var(--ok); }
+  .item .st.part { color: var(--warn); }
+  main { position: relative; overflow: hidden; }
+  canvas { position: absolute; inset: 0; cursor: crosshair; }
+  #frameBar { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 10px;
+              padding: 8px 12px; background: rgba(29, 32, 39, .92); border: 1px solid var(--line); border-radius: 8px; }
+  #frameBar input[type=range] { flex: 1; }
+  button.small { padding: 5px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2);
+                 color: var(--text); cursor: pointer; font: inherit; }
+  button.small:hover { border-color: var(--accent); }
+  h2 { font-size: 12px; margin: 0 0 6px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+  #zoneList { display: flex; flex-direction: column; gap: 4px; }
+  .zone { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px;
+          cursor: pointer; }
+  .zone.sel { border-color: var(--accent); background: var(--panel2); }
+  .zone i { width: 10px; height: 10px; border-radius: 2px; }
+  .zone span { flex: 1; }
+  .zone button { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 14px; }
+  .zone button:hover { color: #ff6b6b; }
+  .empty { color: var(--muted); }
+  label.done { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 6px;
+               cursor: pointer; }
+  .help { color: var(--muted); display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+  .nav { display: flex; gap: 6px; }
+  .nav button { flex: 1; }
+  @media (max-width: 1200px) {
+    body { grid-template-columns: 150px 1fr 210px; }
+    .type kbd, #shortcuts { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Alan Etiketleme</h1>
+  <div class="types" id="types"></div>
+  <div class="spacer"></div>
+  <span id="status"></span>
+</header>
+<aside id="left"></aside>
+<main id="main">
+  <canvas id="cv"></canvas>
+  <div id="frameBar">
+    <span id="frameLabel"></span>
+    <input type="range" id="frame" min="1" value="1">
+    <button class="small" id="clearest" title="Videoda en az kişinin göründüğü kare">En az kişi</button>
+    <button class="small" id="fit" title="Görüntüyü sığdır (F)">Sığdır</button>
+  </div>
+</main>
+<aside id="right">
+  <div>
+    <h2 id="title"></h2>
+    <div class="nav">
+      <button class="small" id="prev">← Önceki</button>
+      <button class="small" id="next">Sonraki →</button>
+    </div>
+  </div>
+  <label class="done"><input type="checkbox" id="done"> Bu görüntü tamamlandı</label>
+  <div>
+    <h2>Alanlar</h2>
+    <div id="zoneList"></div>
+  </div>
+  <div id="shortcuts">
+    <h2>Kısayollar</h2>
+    <div class="help">
+      <kbd>Tık</kbd><span>köşe ekle (4 köşe = alan)</span>
+      <kbd>Sürükle</kbd><span>köşeyi taşı</span>
+      <kbd>Sağ tık sürükle</kbd><span>görüntüyü kaydır</span>
+      <kbd>Tekerlek</kbd><span>yakınlaştır</span>
+      <kbd>1-5</kbd><span>tür seç / seçili alanın türünü değiştir</span>
+      <kbd>Del</kbd><span>seçili alanı sil</span>
+      <kbd>Esc</kbd><span>çizimi iptal et</span>
+      <kbd>Ctrl+Z</kbd><span>geri al</span>
+      <kbd>A / D</kbd><span>kare −5 / +5</span>
+      <kbd>N / P</kbd><span>sonraki / önceki görüntü</span>
+      <kbd>F</kbd><span>sığdır</span>
+    </div>
+  </div>
+</aside>
+<script>
+const TYPES = [
+  {id: "table", name: "Masa", color: "#ffb020"},
+  {id: "counter", name: "Kasa", color: "#3a8dff"},
+  {id: "staff", name: "Personel", color: "#d24ad2"},
+  {id: "queue", name: "Sıra", color: "#3fb97a"},
+  {id: "mirror", name: "Ayna", color: "#b8bcc8"},
+];
+const T = Object.fromEntries(TYPES.map(t => [t.id, t]));
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), main = document.getElementById("main");
+const $ = id => document.getElementById(id);
+
+let nextTableId = 1;
+let items = [], cur = -1, frame = 1, zones = [], done = false, draft = [], type = "table", sel = -1;
+let history = [], img = new Image(), view = {s: 1, x: 0, y: 0}, drag = null, saveTimer = null;
+
+const typeBar = $("types");
+TYPES.forEach((t, i) => {
+  const b = document.createElement("button");
+  b.className = "type"; b.style.setProperty("--c", t.color); b.dataset.id = t.id;
+  b.innerHTML = `<i></i>${t.name} <kbd>${i + 1}</kbd>`;
+  b.onclick = () => chooseType(t.id);
+  typeBar.appendChild(b);
+});
+
+function chooseType(id) {
+  if (sel >= 0 && zones[sel].type !== id) {
+    snapshot();
+    zones[sel].type = id;
+    if (id === "table") zones[sel].id = nextTableId++;
+    else delete zones[sel].id;
+    changed();
+  }
+  type = id;
+  document.querySelectorAll(".type").forEach(b => b.classList.toggle("active", b.dataset.id === id));
+  draw();
+}
+
+async function loadItems() {
+  items = await (await fetch("/api/items")).json();
+  renderItems();
+}
+
+function renderItems() {
+  const left = $("left");
+  left.innerHTML = "";
+  let seq = null;
+  items.forEach((it, i) => {
+    if (it.seq !== seq) {
+      seq = it.seq;
+      const g = document.createElement("div");
+      g.className = "group"; g.textContent = seq; left.appendChild(g);
+    }
+    const d = document.createElement("div");
+    d.className = "item" + (i === cur ? " active" : "");
+    const st = it.done ? `<span class="st done">✓ ${it.zones}</span>`
+             : it.zones ? `<span class="st part">${it.zones} alan</span>` : `<span class="st">—</span>`;
+    d.innerHTML = `<span>cam${String(it.cam).padStart(2, "0")}</span>${st}`;
+    d.onclick = () => openItem(i);
+    left.appendChild(d);
+  });
+}
+
+async function openItem(i) {
+  if (i < 0 || i >= items.length) return;
+  await flushSave();
+  cur = i;
+  const it = items[i];
+  const saved = await (await fetch(`/api/zones?seq=${it.seq}&cam=${it.cam}`)).json();
+  zones = saved.zones || [];
+  nextTableId = Math.max(saved.next_table_id || 1, ...zones.map(z => (z.id || 0) + 1));
+  done = !!saved.done; frame = saved.frame || it.clearest;
+  draft = []; sel = -1; history = [];
+  $("title").textContent = `${it.seq} · cam${String(it.cam).padStart(2, "0")}`;
+  $("done").checked = done;
+  $("frame").max = it.frames;
+  setStatus("");
+  renderItems(); renderZones(); loadFrame(true);
+}
+
+function loadFrame(fit) {
+  const it = items[cur];
+  $("frame").value = frame;
+  $("frameLabel").textContent = `Kare ${frame} / ${it.frames}`;
+  const next = new Image();
+  next.onload = () => { img = next; if (fit) fitView(); draw(); };
+  next.src = `/frame?seq=${it.seq}&cam=${it.cam}&frame=${frame}`;
+}
+
+function resize() {
+  cv.width = main.clientWidth * devicePixelRatio; cv.height = main.clientHeight * devicePixelRatio;
+  cv.style.width = main.clientWidth + "px"; cv.style.height = main.clientHeight + "px";
+  draw();
+}
+
+function fitView() {
+  const w = main.clientWidth, h = main.clientHeight - 60;
+  const s = Math.min(w / img.width, h / img.height);
+  view = {s, x: (w - img.width * s) / 2, y: (h - img.height * s) / 2};
+  draw();
+}
+
+const toScreen = p => [p[0] * view.s + view.x, p[1] * view.s + view.y];
+const toImage = (x, y) => [(x - view.x) / view.s, (y - view.y) / view.s];
+
+function draw() {
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (!img.width) return;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, view.x, view.y, img.width * view.s, img.height * view.s);
+  const counts = {};
+  zones.forEach((z, i) => {
+    const t = T[z.type], pts = z.points.map(toScreen);
+    counts[z.type] = (counts[z.type] || 0) + 1;
+    ctx.beginPath(); pts.forEach((p, k) => k ? ctx.lineTo(...p) : ctx.moveTo(...p)); ctx.closePath();
+    ctx.fillStyle = t.color + (i === sel ? "55" : "30"); ctx.fill();
+    ctx.lineWidth = i === sel ? 3 : 2; ctx.strokeStyle = t.color; ctx.stroke();
+    pts.forEach(p => { ctx.beginPath(); ctx.arc(...p, i === sel ? 6 : 4, 0, 7); ctx.fillStyle = t.color; ctx.fill();
+                       ctx.lineWidth = 1.5; ctx.strokeStyle = "#000"; ctx.stroke(); });
+    const c = pts.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]);
+    label(`${t.name} ${z.id ?? counts[z.type]}`, c[0], c[1], t.color);
+  });
+  if (draft.length) {
+    const t = T[type], pts = draft.map(toScreen);
+    ctx.setLineDash([6, 4]); ctx.lineWidth = 2; ctx.strokeStyle = t.color;
+    ctx.beginPath(); pts.forEach((p, k) => k ? ctx.lineTo(...p) : ctx.moveTo(...p));
+    if (drag && drag.mode === "hover") ctx.lineTo(drag.x, drag.y);
+    ctx.stroke(); ctx.setLineDash([]);
+    pts.forEach(p => { ctx.beginPath(); ctx.arc(...p, 5, 0, 7); ctx.fillStyle = t.color; ctx.fill(); });
+  }
+}
+
+function label(text, x, y, color) {
+  ctx.font = "600 12px Segoe UI, sans-serif";
+  const w = ctx.measureText(text).width + 10;
+  ctx.fillStyle = "rgba(0,0,0,.65)"; ctx.fillRect(x - w / 2, y - 10, w, 20);
+  ctx.fillStyle = color; ctx.fillText(text, x - w / 2 + 5, y + 4);
+}
+
+function hitVertex(x, y) {
+  for (let i = zones.length - 1; i >= 0; i--)
+    for (let k = 0; k < 4; k++) {
+      const p = toScreen(zones[i].points[k]);
+      if (Math.hypot(p[0] - x, p[1] - y) < 9) return [i, k];
+    }
+  return null;
+}
+
+function inside(pt, poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++)
+    if ((poly[i][1] > pt[1]) !== (poly[j][1] > pt[1]) &&
+        pt[0] < (poly[j][0] - poly[i][0]) * (pt[1] - poly[i][1]) / (poly[j][1] - poly[i][1]) + poly[i][0]) c = !c;
+  return c;
+}
+
+cv.addEventListener("contextmenu", e => e.preventDefault());
+cv.addEventListener("mousedown", e => {
+  const x = e.offsetX, y = e.offsetY;
+  if (e.button === 2 || e.button === 1) { drag = {mode: "pan", x, y, vx: view.x, vy: view.y}; return; }
+  if (!draft.length) {
+    const v = hitVertex(x, y);
+    if (v) { snapshot(); sel = v[0]; drag = {mode: "vertex", zone: v[0], k: v[1]}; renderZones(); draw(); return; }
+    const p = toImage(x, y);
+    const hit = zones.map((z, i) => i).reverse().find(i => inside(p, zones[i].points));
+    if (hit !== undefined && sel !== hit) { sel = hit; renderZones(); draw(); return; }
+    sel = -1;
+  }
+  draft.push(toImage(x, y));
+  if (draft.length === 4) {
+    snapshot();
+    zones.push(type === "table" ? {type, id: nextTableId++, points: draft} : {type, points: draft}); draft = []; sel = zones.length - 1;
+    changed();
+  }
+  renderZones(); draw();
+});
+window.addEventListener("mousemove", e => {
+  const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  if (drag && drag.mode === "pan") { view.x = drag.vx + x - drag.x; view.y = drag.vy + y - drag.y; draw(); }
+  else if (drag && drag.mode === "vertex") { zones[drag.zone].points[drag.k] = toImage(x, y); draw(); }
+  else if (draft.length) { drag = {mode: "hover", x, y}; draw(); }
+  else cv.style.cursor = hitVertex(x, y) ? "move" : "crosshair";
+});
+window.addEventListener("mouseup", () => {
+  if (drag && drag.mode === "vertex") changed();
+  if (drag && drag.mode !== "hover") drag = null;
+});
+cv.addEventListener("wheel", e => {
+  e.preventDefault();
+  const f = Math.exp(-e.deltaY * 0.0015), x = e.offsetX, y = e.offsetY;
+  view.x = x - (x - view.x) * f; view.y = y - (y - view.y) * f; view.s *= f;
+  draw();
+}, {passive: false});
+
+function renderZones() {
+  const list = $("zoneList");
+  list.innerHTML = "";
+  if (!zones.length) { list.innerHTML = `<div class="empty">Henüz alan yok. Tür seçip 4 köşeye tıkla.</div>`; return; }
+  const counts = {};
+  zones.forEach((z, i) => {
+    counts[z.type] = (counts[z.type] || 0) + 1;
+    const d = document.createElement("div");
+    d.className = "zone" + (i === sel ? " sel" : "");
+    d.innerHTML = `<i style="background:${T[z.type].color}"></i><span>${T[z.type].name} ${z.id ?? counts[z.type]}</span>
+                   <button title="Sil">✕</button>`;
+    d.onclick = () => { sel = i; renderZones(); draw(); };
+    d.querySelector("button").onclick = ev => { ev.stopPropagation(); removeZone(i); };
+    list.appendChild(d);
+  });
+}
+
+function removeZone(i) { snapshot(); zones.splice(i, 1); sel = -1; changed(); }
+function snapshot() { history.push(JSON.stringify(zones)); if (history.length > 100) history.shift(); }
+
+function changed() {
+  renderZones(); draw();
+  items[cur].zones = zones.length;
+  renderItems();
+  setStatus("Kaydediliyor…");
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(save, 300);
+}
+
+async function save() {
+  saveTimer = null;
+  const it = items[cur];
+  const res = await fetch(`/api/zones?seq=${it.seq}&cam=${it.cam}`,
+                          {method: "POST", body: JSON.stringify({frame, done, zones, next_table_id: nextTableId, image_size: [img.naturalWidth, img.naturalHeight]})});
+  setStatus(res.ok ? "Kaydedildi ✓" : (await res.json()).error || "Kaydedilemedi!", res.ok);
+}
+
+async function flushSave() { if (saveTimer) { clearTimeout(saveTimer); await save(); } }
+
+function setStatus(text, ok) { const s = $("status"); s.textContent = text; s.classList.toggle("saved", !!ok); }
+
+function setFrame(f) {
+  frame = Math.min(Math.max(1, f), items[cur].frames);
+  loadFrame(false);
+  changed();
+}
+
+$("frame").oninput = e => setFrame(+e.target.value);
+$("clearest").onclick = () => setFrame(items[cur].clearest);
+$("fit").onclick = fitView;
+$("prev").onclick = () => openItem(cur - 1);
+$("next").onclick = () => openItem(cur + 1);
+$("done").onchange = e => { done = e.target.checked; items[cur].done = done; changed(); };
+
+window.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" && e.target.type !== "range") return;
+  const k = e.key.toLowerCase();
+  if (k >= "1" && k <= "5") chooseType(TYPES[+k - 1].id);
+  else if (k === "z" && (e.ctrlKey || e.metaKey)) {
+    if (draft.length) draft.pop();
+    else if (history.length) { zones = JSON.parse(history.pop()); sel = -1; changed(); }
+    draw(); e.preventDefault();
+  }
+  else if (k === "escape") { draft = []; sel = -1; renderZones(); draw(); }
+  else if ((k === "delete" || k === "backspace") && sel >= 0) removeZone(sel);
+  else if (k === "a") setFrame(frame - 5);
+  else if (k === "d") setFrame(frame + 5);
+  else if (k === "n") openItem(cur + 1);
+  else if (k === "p") openItem(cur - 1);
+  else if (k === "f") fitView();
+});
+window.addEventListener("resize", resize);
+window.addEventListener("beforeunload", () => { if (saveTimer) save(); });
+
+chooseType("table");
+resize();
+loadItems().then(() => openItem(Math.max(0, items.findIndex(it => !it.done))));
+</script>
+</body>
+</html>

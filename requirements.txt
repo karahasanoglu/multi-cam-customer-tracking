@@ -1,0 +1,16 @@
+--extra-index-url https://download.pytorch.org/whl/cu130
+torch==2.14.1+cu130
+torchvision==0.29.1+cu130
+ultralytics>=8.4.184
+opencv-python>=4.10
+numpy>=2.0
+scipy>=1.14
+pillow>=11.0
+filterpy
+lapcpp
+pandas<3
+pyarrow<24
+scikit-learn
+gdown<6
+rich
+PyYAML

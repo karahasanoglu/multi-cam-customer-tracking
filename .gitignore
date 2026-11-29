@@ -1,0 +1,23 @@
+# Büyük veri: kareler ve videolar (Cafe_Dataset.zip'ten yeniden üretilir)
+data/cafe_rt/sequences/*/cam*/frames/
+*.mp4
+
+# Çıktılar ve kalibrasyon ara görüntüleri
+outputs/
+
+# İndirilen hazır ağırlıklar (BoxMOT/torchreid kataloğundan yeniden indirilir)
+models/osnet_x1_0_msmt17.pt
+models/osnet_ain_x1_0_msmt17.pt
+models/osnet_ibn_x1_0_msmt17.pt
+models/lmbn_n_market.pt
+
+# Türetilmiş eğitim verisi (posture_lstm/build_tracks.py, posture_cls/sample_*.py ile yeniden üretilir)
+posture_lstm/data/
+posture_cls/*/crops/
+
+# Python ve araç dosyaları
+__pycache__/
+*.pyc
+*.tmp
+.superpowers/
+.claude/settings.local.json
