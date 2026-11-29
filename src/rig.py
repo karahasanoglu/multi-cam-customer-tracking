@@ -58,36 +58,44 @@ def _pairs(rig, epipolar_files, seq, sizes):
 def rig_from_cameras(cameras_path, tables_path, seq, cams, sizes, reference=15, seated_height=1.1):
     """Rig from per-camera models (tools/bundle_calib.py). All geometry is in lens-corrected pixels (rig.lens has
     each camera's k): ground and seated-plane transfers are exact plane homographies, F comes from the poses.
-    Seated people use the horizontal plane at seated_height metres (shoulders/head of a seated adult)."""
+    Seated people use the horizontal plane at seated_height metres (shoulders/head of a seated adult).
+    A camera missing from the file takes part without
+    geometry: its pairs have no transfers and are matched on appearance alone."""
     from camera_model import load_cameras
     from lens import undistort_points
     data = json.loads(Path(cameras_path).read_text(encoding="utf-8"))
     if data["sequence"] != seq:
         raise ValueError(f"{Path(cameras_path).name}: sekans {data['sequence']}, kaynak {seq}")
-    models = load_cameras(cameras_path)
-    for c in cams:
-        if c not in models or list(models[c].size) != list(sizes[c]):
-            raise ValueError(f"cam{c}: kalibrasyon yok ya da görüntü boyutu uyuşmuyor")
+    models = {c: m for c, m in load_cameras(cameras_path).items() if c in cams}
+    for c, m in models.items():
+        if list(m.size) != list(sizes[c]):
+            raise ValueError(f"cam{c}: kalibrasyon görüntü boyutu kaynakla uyuşmuyor")
+    if not models:
+        raise ValueError("Hiçbir kamera için kalibrasyon yok")
     raw = json.loads(Path(tables_path).read_text(encoding="utf-8"))
     tables = {c: {int(k): int(v) for k, v in raw.get(str(c), {}).items()} for c in cams}
-    ground = {c: models[c].plane_homography(0.0) for c in cams}
-    seated = {c: models[c].plane_homography(seated_height) for c in cams}
+    planes = {c: {z: m.plane_homography(z) for z in (0.0, seated_height)} for c, m in models.items()}
     hulls = {}
     for c in cams:
         w, h = sizes[c]
         border = np.float64([[x, 0] for x in np.linspace(0, w - 1, 20)] + [[w - 1, y] for y in np.linspace(0, h - 1, 12)]
                             + [[x, h - 1] for x in np.linspace(w - 1, 0, 20)] + [[0, y] for y in np.linspace(h - 1, 0, 12)])
-        hulls[c] = np.float32(undistort_points(border, models[c].k, models[c].size))
-    rig = Rig(seq, list(cams), reference,
-              {c: ground[reference] @ np.linalg.inv(ground[c]) for c in cams}, hulls, tables, {},
-              {c: models[c].k for c in cams})
+        hulls[c] = np.float32(undistort_points(border, models[c].k, models[c].size) if c in models else border)
+    if reference not in models:
+        reference = min(models)
+    to_reference = {c: planes[reference][0.0] @ np.linalg.inv(planes[c][0.0]) if c in models else np.eye(3)
+                    for c in cams}
+    rig = Rig(seq, list(cams), reference, to_reference, hulls, tables, {}, {c: m.k for c, m in models.items()})
     for i, j in combinations(sorted(cams), 2):
+        if i not in models or j not in models:
+            rig.pairs[(i, j)] = PairGeometry(None, None, None)
+            continue
         a, b = models[i], models[j]
         R, t = b.R @ a.R.T, b.R @ (a.C - b.C)
         E = np.array([[0, -t[2], t[1]], [t[2], 0, -t[0]], [-t[1], t[0], 0]]) @ R
         F = np.linalg.inv(b.K).T @ E @ np.linalg.inv(a.K)
-        rig.pairs[(i, j)] = PairGeometry(ground[i] @ np.linalg.inv(ground[j]), F / np.linalg.norm(F),
-                                         seated[j] @ np.linalg.inv(seated[i]))
+        transfer = lambda z, src, dst: planes[dst][z] @ np.linalg.inv(planes[src][z])
+        rig.pairs[(i, j)] = PairGeometry(transfer(0.0, j, i), F / np.linalg.norm(F), transfer(seated_height, i, j))
     return rig
 
 

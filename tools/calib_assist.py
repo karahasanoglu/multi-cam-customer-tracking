@@ -62,25 +62,37 @@ def sift(args):
     print(f"{len(matches)} eşleşme, {len(inliers)} inlier, {len(picked)} aday -> {args.out}")
 
 
+def register(image, reference, k):
+    """Lens-corrected pixels of image -> reference (same camera, only rotated): SIFT + MAGSAC homography."""
+    detector = cv2.SIFT_create(nfeatures=6000)
+    (ka, da), (kb, db) = (detector.detectAndCompute(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), None) for im in (image, reference))
+    if da is None or db is None:
+        return None
+    matches = [m for m, n in cv2.BFMatcher().knnMatch(da, db, k=2) if m.distance < .7 * n.distance]
+    if len(matches) < 8:
+        return None
+    size = image.shape[1::-1]
+    pa = undistort_points(np.float64([ka[m.queryIdx].pt for m in matches]), k, size)
+    pb = undistort_points(np.float64([kb[m.trainIdx].pt for m in matches]), k, size)
+    H, mask = cv2.findHomography(pa, pb, cv2.USAC_MAGSAC, 3.0)
+    if H is None:
+        return None
+    inl = mask.ravel() > 0
+    err = np.linalg.norm(cv2.perspectiveTransform(pa[inl][None], H)[0] - pb[inl], axis=1)
+    return {"H": H.tolist(), "inliers": int(inl.sum()), "matches": len(matches),
+            "median_px": round(float(np.median(err)), 2),
+            "shift_px": round(float(np.median(np.linalg.norm(pa[inl] - pb[inl], axis=1))), 1)}
+
+
 def seqreg(args):
     """Kameralar sekanslar arasında yalnız dönmüş; bir sekansın düzeltilmiş pikselleri referans sekansa tek bir
     homografiyle taşınır (SIFT + MAGSAC). Kalibrasyonu başka sekansa aktarmak için configs/<seq>_transfer.json."""
-    detector = cv2.SIFT_create(nfeatures=6000)
     result = {"sequence": args.seq, "reference": args.reference, "k": args.k, "cameras": {}}
     for cam in args.cams:
-        (ka, da), (kb, db) = (detector.detectAndCompute(cv2.cvtColor(view(s, cam), cv2.COLOR_BGR2GRAY), None)
-                              for s in (args.seq, args.reference))
-        matches = [m for m, n in cv2.BFMatcher().knnMatch(da, db, k=2) if m.distance < .7 * n.distance]
-        size = view(args.seq, cam).shape[1::-1]
-        pa = undistort_points(np.float64([ka[m.queryIdx].pt for m in matches]), args.k, size)
-        pb = undistort_points(np.float64([kb[m.trainIdx].pt for m in matches]), args.k, size)
-        H, mask = cv2.findHomography(pa, pb, cv2.USAC_MAGSAC, 3.0)
-        inl = mask.ravel() > 0
-        err = np.linalg.norm(cv2.perspectiveTransform(pa[inl][None], H)[0] - pb[inl], axis=1)
-        shift = np.median(np.linalg.norm(pa[inl] - pb[inl], axis=1))
-        result["cameras"][str(cam)] = {"H": H.tolist(), "inliers": int(inl.sum()), "median_px": round(float(np.median(err)), 2)}
-        print(f"cam{cam}: {inl.sum()}/{len(matches)} inlier, kayma {shift:.1f} px, kalıntı medyan {np.median(err):.2f} px"
-              + ("" if np.median(err) <= 2 else "  (kapı 2 px KALDI)"))
+        r = register(view(args.seq, cam), view(args.reference, cam), args.k)
+        result["cameras"][str(cam)] = {key: r[key] for key in ("H", "inliers", "median_px")}
+        print(f"cam{cam}: {r['inliers']}/{r['matches']} inlier, kayma {r['shift_px']:.1f} px, kalıntı medyan "
+              f"{r['median_px']:.2f} px" + ("" if r["median_px"] <= 2 else "  (kapı 2 px KALDI)"))
     out = config.ROOT / "configs" / f"{args.seq}_transfer.json"
     out.write_text(json.dumps(result, indent=1), encoding="utf-8")
     print(out)

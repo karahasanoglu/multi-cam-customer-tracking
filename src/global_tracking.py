@@ -14,7 +14,8 @@ SETTINGS = dict(similarity=.75, table_similarity=.85, max_distance_heights=.5,
                 upper_body_median_error=.055, upper_body_max_error=.10, seated_geometry_weight=.7,
                 seated_plane_median_epipolar_error=.09, seated_plane_max_epipolar_error=.16,
                 seated_plane_shoulder_confidence=.5, seated_plane_max_error=.35,
-                seated_plane_weight=.6, seated_plane_appearance_weight=.18)
+                seated_plane_weight=.6, seated_plane_appearance_weight=.18,
+                verify_frames=5, verify_ground_factor=2.0, gallery_rate=.1, release_margin=.05)
 
 UPPER_BODY_KEYPOINTS = 7  # COCO nose, eyes, ears and shoulders.
 SHOULDER_START = 5
@@ -132,6 +133,12 @@ def seated_pair_score(a, b, fundamental, seated_matrix):
             + (1 - plane_weight - appearance_weight) * epipolar_score)
 
 
+def appearance_pair_score(a, b):
+    """Pairs without geometry (a camera that could not be calibrated): appearance alone, with the strict threshold."""
+    sim = float(a.embedding @ b.embedding)
+    return sim if np.isfinite(sim) and sim >= SETTINGS["table_similarity"] else None
+
+
 def pair_score(a, b, fundamental=None, seated_matrix=None):
     if fundamental is not None and (a.point is None or b.point is None or "Sitting" in (a.posture, b.posture)):
         return seated_pair_score(a, b, fundamental, seated_matrix)
@@ -179,6 +186,12 @@ class MultiCamTracker:
         self.bindings = {c: {} for c in self.cameras}
         self.pending = {}
         self.next_id = 1
+        # Bound pairs are re-checked every frame: a local tracker that jumps to another person must not carry the G.
+        self.frame = 0
+        self.strikes = {}      # (i, local i, j, local j) -> consecutive frames with contradicting geometry
+        self.gallery = {}      # G -> running mean appearance while its pairs agree
+        self.blocked = {}      # (camera, local id, G) -> last frame the track may not rejoin that G
+        self.breaks = []       # released bindings, for the run report
 
     def remap(self, cam, merges, expired):
         mapping = self.bindings[cam]
@@ -203,16 +216,114 @@ class MultiCamTracker:
                 if ((ga is not None and ga == gb) or (ga is not None and ga in active[j])
                         or (gb is not None and gb in active[i])):
                     continue
-                if b.point is not None and b.inside:
+                if b.point is not None and b.inside and geometry.ground is not None:
                     # Ground distance is judged in the first camera of the pair, with its box height.
                     try:
                         b = replace(b, point=project(geometry.ground, b.point))
                     except ValueError:
                         continue
-                score = pair_score(a, b, geometry.fundamental, geometry.seated_matrix)
+                if geometry.ground is None:
+                    score = appearance_pair_score(a, b)
+                else:
+                    score = pair_score(a, b, geometry.fundamental, geometry.seated_matrix)
                 if score is not None:
                     scores[r, c] = score
         return scores
+
+    def _evidence(self, pair, a, b):
+        """("ok" | "conflict" | None, reason) for two currently visible observations that share a G."""
+        geometry = self.pairs[pair]
+        verdicts = []
+        if geometry.ground is not None and a.point is not None and b.point is not None and a.inside and b.inside:
+            try:
+                limit = SETTINGS["max_distance_heights"] * (a.box[3] - a.box[1])
+                distance = np.linalg.norm(a.point - project(geometry.ground, b.point))
+                if distance <= limit:
+                    verdicts.append(("ok", "zemin"))
+                elif distance > SETTINGS["verify_ground_factor"] * limit:
+                    verdicts.append(("conflict", "zemin"))
+            except ValueError:
+                pass
+        # The seated-shoulder plane only describes seated people and is approximate (shoulder height varies, people
+        # lean): it can confirm a link but never breaks one on its own.
+        if geometry.seated_matrix is not None and a.posture == b.posture == "Sitting":
+            offset = shoulder_plane_error(a, b, geometry.seated_matrix)
+            if offset is not None and offset <= SETTINGS["seated_plane_max_error"]:
+                verdicts.append(("ok", "omuz"))
+        if a.shared_table is not None and b.shared_table is not None:
+            verdicts.append(("ok" if a.shared_table == b.shared_table else "conflict", "masa"))
+        for kind in ("conflict", "ok"):
+            for verdict, reason in verdicts:
+                if verdict == kind:
+                    return verdict, reason
+        return None, None
+
+    def _learn(self, gid, *observations):
+        mean = np.mean([o.embedding for o in observations], axis=0)
+        mean = mean / (np.linalg.norm(mean) + 1e-9)
+        old = self.gallery.get(gid)
+        rate = SETTINGS["gallery_rate"]
+        self.gallery[gid] = mean if old is None else (1 - rate) * old + rate * mean
+
+    def _release(self, gid, sides, visible, reason):
+        """Unbind the side that no longer belongs to G: the one contradicting most other holders, then the one that
+        looks least like G's appearance."""
+        def evidence_count(cam, tid, same_gid, verdict):
+            count = 0
+            for other_cam, by_id in visible.items():
+                pair = (min(cam, other_cam), max(cam, other_cam))
+                if other_cam == cam or pair not in self.pairs:
+                    continue
+                for t, o in by_id.items():
+                    held = self.bindings[other_cam].get(t)
+                    if held is not None and (held == gid) == same_gid:
+                        a, b = (visible[cam][tid], o) if cam < other_cam else (o, visible[cam][tid])
+                        count += self._evidence(pair, a, b)[0] == verdict
+            return count
+
+        gallery = self.gallery.get(gid)
+
+        def similarity(side):
+            return float(visible[side[0]][side[1]].embedding @ gallery) if gallery is not None else 0.0
+
+        # Most contradictions with G's other holders first; then the side that looks clearly less like G (the track
+        # that jumped onto someone else); when appearance does not decide, the side that now agrees with another G.
+        def key(side):
+            return evidence_count(*side, True, "conflict")
+
+        top = max(key(side) for side in sides)
+        sides = [side for side in sides if key(side) == top]
+        sims = [similarity(side) for side in sides]
+        if len(sides) > 1 and abs(sims[0] - sims[1]) > SETTINGS["release_margin"]:
+            cam, tid = sides[int(np.argmin(sims))]
+        else:
+            cam, tid = max(sides, key=lambda side: (evidence_count(*side, False, "ok"), -similarity(side)))
+        del self.bindings[cam][tid]
+        self.blocked[(cam, tid, gid)] = self.frame + SETTINGS["verify_frames"]
+        self.breaks.append(dict(frame=self.frame, camera=cam, local_id=int(tid), gid=int(gid), reason=reason))
+
+    def _verify(self, groups):
+        visible = {c: {o.local_id: o for o in groups[c]} for c in self.cameras}
+        for (i, j) in self.pairs:
+            for ti, gid in list(self.bindings[i].items()):
+                if ti not in visible[i]:
+                    continue
+                for tj in [t for t, g in self.bindings[j].items() if g == gid and t in visible[j]]:
+                    if self.bindings[i].get(ti) != gid or self.bindings[j].get(tj) != gid:
+                        continue
+                    key = (i, ti, j, tj)
+                    verdict, reason = self._evidence((i, j), visible[i][ti], visible[j][tj])
+                    if verdict == "ok":
+                        self.strikes.pop(key, None)
+                        self._learn(gid, visible[i][ti], visible[j][tj])
+                    elif verdict == "conflict":
+                        self.strikes[key] = self.strikes.get(key, 0) + 1
+                        if self.strikes[key] >= SETTINGS["verify_frames"]:
+                            del self.strikes[key]
+                            self._release(gid, [(i, ti), (j, tj)], visible, reason)
+        self.strikes = {k: n for k, n in self.strikes.items()
+                        if self.bindings[k[0]].get(k[1]) is not None
+                        and self.bindings[k[0]].get(k[1]) == self.bindings[k[2]].get(k[3])}
 
     def _merge(self, ga, gb, present):
         """Join two identities unless some camera currently shows both. The smaller G survives."""
@@ -234,6 +345,9 @@ class MultiCamTracker:
                     mapping[t] = keep
                 else:
                     del mapping[t]
+        if drop in self.gallery:
+            kept = self.gallery.get(keep)
+            self.gallery[keep] = self.gallery.pop(drop) if kept is None else (kept + self.gallery.pop(drop)) / 2
         return True
 
     def _apply(self, key, length, present):
@@ -251,6 +365,8 @@ class MultiCamTracker:
             for cam, tid in ((i, li), (j, lj)):
                 if any(g == gid and t != tid and t in present[cam] for t, g in self.bindings[cam].items()):
                     return False
+                if self.blocked.get((cam, tid, gid), -1) >= self.frame:
+                    return False
         else:
             gid = self.next_id
             self.next_id += 1
@@ -265,6 +381,8 @@ class MultiCamTracker:
     def update(self, groups):
         groups = {c: list(groups.get(c, [])) for c in self.cameras}
         present = {c: {o.local_id for o in groups[c]} for c in self.cameras}
+        self.frame += 1
+        self._verify(groups)
         previous, self.pending = self.pending, {}
         for pair in self.pairs:
             left, right = groups[pair[0]], groups[pair[1]]

@@ -48,6 +48,13 @@ def main():
     p.add_argument("--seq", required=True, help="hedef sekans")
     p.add_argument("--source", default="E_s01")
     a = p.parse_args()
+    transfer(a.seq, a.source)
+
+
+def transfer(seq, source, pilot=True):
+    """Dönüş: {kamera: (dönme açısı derece, saf dönmeden sapma)}."""
+    a = argparse.Namespace(seq=seq, source=source)
+    info = {}
     transfer = json.loads((config.ROOT / "configs" / f"{a.seq}_transfer.json").read_text(encoding="utf-8"))
     if transfer["reference"] != a.source:
         raise SystemExit(f"Aktarım {transfer['reference']} sekansına göre, kaynak {a.source}")
@@ -63,8 +70,10 @@ def main():
         movers[c] = mover(H, cam.k, cam.size)
         angle = np.degrees(np.arccos(np.clip((np.trace(R_rel) - 1) / 2, -1, 1)))
         print(f"cam{c}: dönme {angle:.2f}°, homografinin saf dönmeden sapması {spread:.3f}")
+        info[c] = (float(angle), spread)
         src = config.DATA_DIR / a.source / f"cam{c:02d}" / "zones.json"
         dst = config.DATA_DIR / a.seq / f"cam{c:02d}" / "zones.json"
+        dst.parent.mkdir(parents=True, exist_ok=True)
         if src.exists() and not dst.exists():
             zones = json.loads(src.read_text(encoding="utf-8"))
             w, h = cam.size
@@ -77,34 +86,36 @@ def main():
     tables = out / f"{a.source}_tables.json"
     if tables.exists():
         (out / f"{a.seq}_tables.json").write_text(tables.read_text(encoding="utf-8"), encoding="utf-8")
-    pilot = out / f"{a.source}_cam15_cam16.json"
-    if pilot.exists() and {15, 16} <= movers.keys():
-        d = json.loads(pilot.read_text(encoding="utf-8"))
-        w, h = models[15].size
+    pilot_file = out / f"{a.source}_cam15_cam16.json"
+    if not (pilot and pilot_file.exists() and {15, 16} <= movers.keys()):
+        return info
+    d = json.loads(pilot_file.read_text(encoding="utf-8"))
+    w, h = models[15].size
 
-        def move(pairs):
-            # Kamera dönünce görüntüden çıkan noktalar atlanır.
-            out = [[[round(float(v), 1) for v in movers[15]([p15])[0]], [round(float(v), 1) for v in movers[16]([p16])[0]]]
-                   for p15, p16 in pairs]
-            return [q for q in out if all(0 <= x < w and 0 <= y < h for x, y in q)]
-        res = calibrate(a.seq, [15, 16], d["image_sizes"], move(d["fit"]), move(d["check"]), d["tables"])
-        (out / f"{a.seq}_cam15_cam16.json").write_text(json.dumps(res, indent=2) + "\n", encoding="utf8")
-        print("pilot zemin kontrol hataları (px):", np.round(res["check_errors_px"], 1))
-        e = json.loads((out / f"{a.source}_cam15_cam16_epipolar.json").read_text(encoding="utf-8"))
-        sizes = e["image_sizes"]
-        fit, check = move(e["fit"]), move(e["check"])
-        try:
-            _, errors = calibrate_fundamental(a.seq, [15, 16], sizes, fit, check)
-        except ValueError as exc:
-            # Örneğin bir landmark sekanslar arasında yer değiştirmişse: pilot bu sekansta yalnız zeminle çalışır.
-            print(f"pilot epipolar kalibrasyonu taşınamadı, atlandı: {exc}")
-            return
-        result = dict(sequence=a.seq, cameras=[15, 16], image_sizes=sizes, fit=fit, check=check)
-        if e.get("tabletop"):
-            result["tabletop"] = move(e["tabletop"])
-            fit_tabletop(result["tabletop"], sizes)
-        (out / f"{a.seq}_cam15_cam16_epipolar.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf8")
-        print("pilot epipolar kontrol hataları (px):", np.round(errors.max(axis=1), 1))
+    def move(pairs):
+        # Kamera dönünce görüntüden çıkan noktalar atlanır.
+        out = [[[round(float(v), 1) for v in movers[15]([p15])[0]], [round(float(v), 1) for v in movers[16]([p16])[0]]]
+               for p15, p16 in pairs]
+        return [q for q in out if all(0 <= x < w and 0 <= y < h for x, y in q)]
+    res = calibrate(a.seq, [15, 16], d["image_sizes"], move(d["fit"]), move(d["check"]), d["tables"])
+    (out / f"{a.seq}_cam15_cam16.json").write_text(json.dumps(res, indent=2) + "\n", encoding="utf8")
+    print("pilot zemin kontrol hataları (px):", np.round(res["check_errors_px"], 1))
+    e = json.loads((out / f"{a.source}_cam15_cam16_epipolar.json").read_text(encoding="utf-8"))
+    sizes = e["image_sizes"]
+    fit, check = move(e["fit"]), move(e["check"])
+    try:
+        _, errors = calibrate_fundamental(a.seq, [15, 16], sizes, fit, check)
+    except ValueError as exc:
+        # Örneğin bir landmark sekanslar arasında yer değiştirmişse: pilot bu sekansta yalnız zeminle çalışır.
+        print(f"pilot epipolar kalibrasyonu taşınamadı, atlandı: {exc}")
+        return info
+    result = dict(sequence=a.seq, cameras=[15, 16], image_sizes=sizes, fit=fit, check=check)
+    if e.get("tabletop"):
+        result["tabletop"] = move(e["tabletop"])
+        fit_tabletop(result["tabletop"], sizes)
+    (out / f"{a.seq}_cam15_cam16_epipolar.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf8")
+    print("pilot epipolar kontrol hataları (px):", np.round(errors.max(axis=1), 1))
+    return info
 
 
 if __name__ == "__main__":

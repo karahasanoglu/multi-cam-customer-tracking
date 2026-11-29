@@ -148,6 +148,45 @@ class PairTests(unittest.TestCase):
         self.assertFalse(det.inside)
 
 
+class VerificationTests(unittest.TestCase):
+    # Box height is 100: consistent up to 50 px, contradicting beyond 100 px, undecided in between.
+    def test_track_that_switched_person_releases_the_id(self):
+        tr = pair_tracker()
+        for _ in range(5):
+            ids = step(tr, [obs(1, 50)], [obs(8, 55)])
+        gid = ids[0][0]
+        # cam1's local track 8 jumps onto another person: far away and different appearance.
+        for frame in range(5):
+            ids = step(tr, [obs(1, 50)], [obs(8, 300, (0., 1.))])
+            if frame < 4:
+                self.assertEqual(ids, [[gid], [gid]])
+        self.assertEqual(ids, [[gid], [None]])
+        self.assertEqual([(b["camera"], b["local_id"], b["gid"], b["reason"]) for b in tr.breaks],
+                         [(1, 8, gid, "zemin")])
+
+    def test_noise_and_missing_evidence_do_not_break(self):
+        tr = pair_tracker()
+        for _ in range(3):
+            ids = step(tr, [obs(1, 50)], [obs(8, 55)])
+        gid = ids[0][0]
+        for frame in range(20):
+            right = obs(8, 50 + 80 * (frame % 2)) if frame % 3 else obs(8, ground=False)
+            self.assertEqual(step(tr, [obs(1, 50)], [right]), [[gid], [gid]])
+        self.assertEqual(tr.breaks, [])
+
+
+class AppearanceOnlyTests(unittest.TestCase):
+    def test_pair_without_geometry_uses_appearance_only(self):
+        tr = MultiCamTracker([0, 1], {(0, 1): PairGeometry(None, None, None)})
+        same, other = obs(8), obs(9, embedding=(.6, .8))
+        for _ in range(2):
+            self.assertEqual(step(tr, [obs(1)], [same]), [[None], [None]])
+        self.assertEqual(step(tr, [obs(1)], [same]), [[1], [1]])
+        tr = MultiCamTracker([0, 1], {(0, 1): PairGeometry(None, None, None)})
+        for _ in range(4):
+            self.assertEqual(step(tr, [obs(1)], [other]), [[None], [None]])
+
+
 def identity_tracker(cams):
     from itertools import combinations
     from global_tracking import MultiCamTracker
@@ -187,9 +226,13 @@ class MultiCamTests(unittest.TestCase):
             ids = tr.update({13: [obs(1, 50)], 14: [obs(2, 50), obs(3, 300)], 15: [obs(4, 300)]})
         g1, g2 = ids[14]
         self.assertNotEqual(g1, g2)
+        # cam15:4 jumps next to G1 while still bound to G2: G1 and G2 can never merge (cam14 shows both), and the
+        # contradicting G2 link breaks, so cam15:4 releases G2 and joins G1.
         for _ in range(8):
             ids = tr.update({13: [obs(1, 50)], 14: [obs(2, 50), obs(3, 300)], 15: [obs(4, 60)]})
-        self.assertEqual(ids, {13: [g1], 14: [g1, g2], 15: [g2]})
+            self.assertEqual(ids[14], [g1, g2])
+        self.assertEqual(ids, {13: [g1], 14: [g1, g2], 15: [g1]})
+        self.assertEqual([(b["camera"], b["local_id"], b["gid"]) for b in tr.breaks], [(15, 4, g2)])
 
     def test_single_camera_person_stays_local(self):
         tr = identity_tracker([13, 14])

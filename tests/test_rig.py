@@ -50,6 +50,22 @@ class RigTests(unittest.TestCase):
             line = geometry.fundamental @ [*s[i], 1]
             self.assertLess(abs(np.dot([*s[j], 1], line)) / np.linalg.norm(line[:2]), 1e-6)
 
+    def test_rig_from_cameras_without_a_camera_model(self):
+        import tempfile
+        from camera_model import save_cameras
+        from rig import rig_from_cameras
+        sys.path.insert(0, str(ROOT / "tests"))
+        from test_bundle_calib import scene
+        cams = scene()
+        with tempfile.TemporaryDirectory() as folder:
+            path, tables = Path(folder) / "cams.json", Path(folder) / "tables.json"
+            save_cameras(path, "E_s01", {c: cams[c] for c in (15, 16)})
+            tables.write_text("{}", encoding="utf-8")
+            rig = rig_from_cameras(path, tables, "E_s01", [14, 15, 16], SIZES)
+        self.assertIsNone(rig.pairs[(14, 15)].ground)
+        self.assertIsNotNone(rig.pairs[(15, 16)].ground)
+        self.assertNotIn(14, rig.lens)
+
 
 if __name__ == "__main__":
     unittest.main()

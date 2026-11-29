@@ -21,12 +21,20 @@ from run_pose_tracking_lstm import make_step
 from runtime_io import open_csv, open_source, publish, staging_directory, write_metadata
 
 
-def align_frames(sources, cams=(1, 2)):
+def align_frames(sources, cams=(1, 2), strict=True):
+    """strict=False (separate video files): stop at the shortest source instead of failing."""
     for idx, pair in enumerate(zip_longest(*sources), 1):
+        if not strict and any(item is None for item in pair):
+            return
         for cam, item in zip(cams, pair):
             if item is None or item[0] != idx:
                 raise ValueError(f"cam{cam:02d}: senkron kare eksik: {idx}")
         yield idx, [item[2] for item in pair]
+
+
+def renumber(frames):
+    """Video sources number frames in source time; the pipeline counts processed frames from 1."""
+    return ((i, t, image) for i, (_, t, image) in enumerate(frames, 1))
 
 
 def compose_panes(panes):
@@ -54,8 +62,11 @@ def run(args):
     cams = args.cams
     target = config.OUT_DIR / "multicam" / "_".join([args.seq, *(f"cam{c:02d}" for c in cams), *([args.tag] if args.tag else [])])
     with ExitStack() as stack:
-        sources = [stack.enter_context(open_source(argparse.Namespace(video=None, seq=args.seq, cam=c))) for c in cams]
-        frames = align_frames([s[3] for s in sources], cams)
+        videos = dict(zip(cams, args.videos)) if args.videos else {}
+        sources = [stack.enter_context(open_source(argparse.Namespace(video=str(videos[c]) if videos else None,
+                                                                       seq=args.seq, cam=c))) for c in cams]
+        streams = [renumber(s[3]) for s in sources] if videos else [s[3] for s in sources]
+        frames = align_frames(streams, cams, strict=not videos)
         first = next(frames)
         sizes = {c: list(im.shape[1::-1]) for c, im in zip(cams, first[1])}
         if args.cameras:
@@ -81,9 +92,10 @@ def run(args):
                        pairs=[dict(cameras=list(p), fundamental=g.fundamental is not None,
                                    seated=g.seated_matrix is not None) for p, g in rig.pairs.items()],
                        settings=SETTINGS, frames=0, fps=config.FPS,
+                       videos={c: str(v) for c, v in videos.items()},
                        device="cuda" if device == 0 else "cpu", status="running")
         write_metadata(folder, details)
-        shown_ids = set()
+        shown_ids, counts = set(), {"rows": 0, "with_gid": 0}
         try:
             with ExitStack() as outputs:
                 height = min(540, *(size[1] for size in sizes.values()))
@@ -131,6 +143,8 @@ def run(args):
                     for c, frame in zip(cams, images):
                         for o, gid, table, raw in zip(groups[c], assignments[c], local_tables[c], raw_boxes[c]):
                             status = "confirmed" if gid else ("pending" if (c, o.local_id) in provisional else "local")
+                            counts["rows"] += 1
+                            counts["with_gid"] += bool(gid)
                             rows.writerow([idx, c, o.local_id, gid or "", table or "", o.shared_table or "",
                                            status, *(round(float(v), 1) for v in raw)])
                             draw_id(frame, raw, c, o.local_id, gid)
@@ -145,7 +159,9 @@ def run(args):
             details.update(status="failed", error=str(exc))
             write_metadata(folder, details)
             raise
-        details.update(status="complete", confirmed_ids=len(shown_ids))
+        details.update(status="complete", confirmed_ids=len(shown_ids), observations=counts["rows"],
+                       link_breaks=matcher.breaks,
+                       share_with_gid=round(counts["with_gid"] / max(counts["rows"], 1), 3))
         write_metadata(folder, details)
         print(publish(folder, target, "complete"))
 
@@ -158,12 +174,16 @@ if __name__ == "__main__":
     parser.add_argument("--cameras", type=Path,
                         help="Kamera modelleri (tools/bundle_calib.py: configs/<seq>_cameras.json); 2-4 kamera")
     parser.add_argument("--tables", type=Path, help="ortak masa eşlemesi (varsayılan configs/<seq>_tables.json)")
+    parser.add_argument("--videos", type=Path, nargs="+",
+                        help="kamera başına video dosyası (--cams sırasıyla); verilmezse veri setinin kareleri okunur")
     parser.add_argument("--tag", help="çıktı klasörü adına eklenir (aynı kameralarla farklı kalibrasyonları ayırmak için)")
     parser.add_argument("--epipolar", type=Path,
                         help="Üst gövde kalibrasyonu (varsayılan: zemin dosyasının yanında <ad>_epipolar.json)")
     args = parser.parse_args()
     if len(set(args.cams)) != len(args.cams) or not 2 <= len(args.cams) <= 4:
         parser.error("2-4 farklı kamera gerekli")
+    if args.videos and len(args.videos) != len(args.cams):
+        parser.error("--videos, --cams ile aynı sayıda olmalı")
     if not args.cameras and (not args.calibration or len(args.cams) != 2):
         parser.error("--cameras ya da iki kamera için --calibration gerekli")
     run(args)
