@@ -1,5 +1,5 @@
 """Kamera kalibrasyonu için yardımcı görüntüler: insansız arka plan, SIFT nokta adayları, nokta kırpıntıları ve
-zemin ızgarası kontrolü. Çıktılar outputs/calibration/ altına yazılır."""
+kroki mozaiği. Çıktılar outputs/calibration/ altına yazılır."""
 import argparse
 import json
 import sys
@@ -13,7 +13,6 @@ sys.path.insert(0, str(ROOT / "src"))
 import config
 from lens import undistort_image, undistort_points
 from floor_plan import load_plan
-from rig import load_rig
 
 OUT = config.OUT_DIR / "calibration"
 
@@ -63,6 +62,30 @@ def sift(args):
     print(f"{len(matches)} eşleşme, {len(inliers)} inlier, {len(picked)} aday -> {args.out}")
 
 
+def seqreg(args):
+    """Kameralar sekanslar arasında yalnız dönmüş; bir sekansın düzeltilmiş pikselleri referans sekansa tek bir
+    homografiyle taşınır (SIFT + MAGSAC). Kalibrasyonu başka sekansa aktarmak için configs/<seq>_transfer.json."""
+    detector = cv2.SIFT_create(nfeatures=6000)
+    result = {"sequence": args.seq, "reference": args.reference, "k": args.k, "cameras": {}}
+    for cam in args.cams:
+        (ka, da), (kb, db) = (detector.detectAndCompute(cv2.cvtColor(view(s, cam), cv2.COLOR_BGR2GRAY), None)
+                              for s in (args.seq, args.reference))
+        matches = [m for m, n in cv2.BFMatcher().knnMatch(da, db, k=2) if m.distance < .7 * n.distance]
+        size = view(args.seq, cam).shape[1::-1]
+        pa = undistort_points(np.float64([ka[m.queryIdx].pt for m in matches]), args.k, size)
+        pb = undistort_points(np.float64([kb[m.trainIdx].pt for m in matches]), args.k, size)
+        H, mask = cv2.findHomography(pa, pb, cv2.USAC_MAGSAC, 3.0)
+        inl = mask.ravel() > 0
+        err = np.linalg.norm(cv2.perspectiveTransform(pa[inl][None], H)[0] - pb[inl], axis=1)
+        shift = np.median(np.linalg.norm(pa[inl] - pb[inl], axis=1))
+        result["cameras"][str(cam)] = {"H": H.tolist(), "inliers": int(inl.sum()), "median_px": round(float(np.median(err)), 2)}
+        print(f"cam{cam}: {inl.sum()}/{len(matches)} inlier, kayma {shift:.1f} px, kalıntı medyan {np.median(err):.2f} px"
+              + ("" if np.median(err) <= 2 else "  (kapı 2 px KALDI)"))
+    out = config.ROOT / "configs" / f"{args.seq}_transfer.json"
+    out.write_text(json.dumps(result, indent=1), encoding="utf-8")
+    print(out)
+
+
 def crop(image, point, radius=90):
     x, y = map(int, point)
     padded = cv2.copyMakeBorder(image, radius, radius, radius, radius, cv2.BORDER_CONSTANT)
@@ -84,34 +107,6 @@ def crops(args):
         out = OUT / f"{args.file.stem}_{args.key}_{page // 8 + 1}.jpg"
         cv2.imwrite(str(out), np.vstack(rows[page:page + 8]), [cv2.IMWRITE_JPEG_QUALITY, 85])
         print(out)
-
-
-def grid(args):
-    data = json.loads(args.rig.read_text(encoding="utf-8"))
-    cams = sorted({int(data["reference"]), *map(int, data["ground"])})
-    images = {c: view(data["sequence"], c, args.frame) for c in cams}
-    rig = load_rig(args.rig, data["sequence"], cams, {c: list(im.shape[1::-1]) for c, im in images.items()})
-    hull = rig.hulls[rig.reference]
-    x0, y0 = hull.min(axis=0)
-    x1, y1 = hull.max(axis=0)
-    lines = [[(x, y) for y in np.arange(y0, y1, 4)] for x in np.arange(x0, x1, args.step)]
-    lines += [[(x, y) for x in np.arange(x0, x1, 4)] for y in np.arange(y0, y1, args.step)]
-    panes = []
-    for c in cams:
-        image, inverse = images[c], np.linalg.inv(rig.to_reference[c])
-        for line in lines:
-            inside = [p for p in line if cv2.pointPolygonTest(hull, tuple(map(float, p)), False) >= 0]
-            if len(inside) > 1:
-                pts = cv2.perspectiveTransform(np.float32([inside]), inverse)[0]
-                cv2.polylines(image, [pts.astype(np.int32)], False, (0, 255, 255), 2, cv2.LINE_AA)
-        cv2.polylines(image, [rig.hulls[c].astype(np.int32)], True, (255, 0, 255), 3)
-        cv2.putText(image, f"cam{c}", (20, 60), cv2.FONT_HERSHEY_SIMPLEX, 2, (0, 255, 0), 4)
-        cv2.imwrite(str(OUT / f"grid_cam{c:02d}.jpg"), image, [cv2.IMWRITE_JPEG_QUALITY, 85])
-        panes.append(cv2.resize(image, (960, 540)))
-    panes += [np.zeros_like(panes[0])] * (-len(panes) % 2)
-    rows = [np.hstack(panes[k:k + 2]) for k in range(0, len(panes), 2)]
-    cv2.imwrite(str(OUT / "grid_all.jpg"), np.vstack(rows), [cv2.IMWRITE_JPEG_QUALITY, 85])
-    print(OUT / "grid_all.jpg")
 
 
 def edge_pieces(image):
@@ -169,7 +164,7 @@ def plan(args):
     tints = [(1, .6, .6), (.6, 1, .6), (.6, .6, 1), (1, 1, .5)]
     layers = []
     for c, tint in zip(cams, tints):
-        img = cv2.imread(str(OUT / f"{data.get('sequence', 'E_s01')}_cam{c:02d}_bg_u.png"))
+        img = undistort_image(view(data.get("sequence", "E_s01"), c), cameras[c].k)
         warped = cv2.warpPerspective(img, shift @ cameras[c].H, size)
         layers.append((warped * np.array(tint)).astype(np.uint8))
         cv2.imwrite(str(OUT / f"plan_cam{c:02d}.jpg"), warped, [cv2.IMWRITE_JPEG_QUALITY, 85])
@@ -193,6 +188,11 @@ def main():
     p.add_argument("--seq", default="E_s01")
     p.add_argument("--cams", type=int, nargs=2, required=True)
     p.add_argument("--out", type=Path, required=True)
+    p = sub.add_parser("seqreg", help="sekansı referans sekansa taşıyan homografi (configs/<seq>_transfer.json)")
+    p.add_argument("--seq", required=True)
+    p.add_argument("--reference", default="E_s01")
+    p.add_argument("--cams", type=int, nargs="+", default=[13, 14, 15, 16])
+    p.add_argument("--k", type=float, default=-0.38, help="lens katsayısı (configs/<seq>_lens_vp.json)")
     p = sub.add_parser("crops", help="nokta çiftlerinin yan yana kırpıntıları")
     p.add_argument("--seq", default="E_s01")
     p.add_argument("--cams", type=int, nargs=2, required=True)
@@ -206,13 +206,10 @@ def main():
     p.add_argument("--plan", type=Path, default=config.ROOT / "configs" / "E_s01_plan.json")
     p.add_argument("--scale", type=float, default=80)
     p.add_argument("--margin", type=float, default=1.0)
-    p = sub.add_parser("grid", help="referans zemin ızgarasını her kameraya çizer")
-    p.add_argument("--rig", type=Path, required=True)
-    p.add_argument("--step", type=float, default=40)
-    p.add_argument("--frame", type=int, help="arka plan yerine bu kare")
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
-    {"background": background, "sift": sift, "crops": crops, "grid": grid, "lens": lens, "plan": plan}[args.command](args)
+    {"background": background, "sift": sift, "seqreg": seqreg, "crops": crops, "lens": lens,
+     "plan": plan}[args.command](args)
 
 
 if __name__ == "__main__":

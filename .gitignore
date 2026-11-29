@@ -16,6 +16,7 @@ posture_lstm/data/
 posture_cls/*/crops/
 
 # Python ve araç dosyaları
+venv/
 __pycache__/
 *.pyc
 *.tmp

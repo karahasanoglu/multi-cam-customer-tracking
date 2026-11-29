@@ -1,10 +1,9 @@
-"""Camera rig: every camera's ground plane tied to one reference camera, plus optional seated-person geometry."""
+"""Camera pair geometry for the calibrated pilot pair: ground transfer and optional seated-person geometry."""
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import combinations
 from pathlib import Path
 
-import cv2
 import numpy as np
 
 from epipolar import load_fundamental, load_seated_matrix
@@ -27,14 +26,11 @@ class Rig:
     hulls: dict                        # camera -> (N, 2) float32 calibrated ground region in its own pixels
     tables: dict                       # camera -> {local table: shared table}
     pairs: dict                        # (i, j), i < j -> PairGeometry
+    lens: dict = field(default_factory=dict)  # camera -> k; set when the geometry is in lens-corrected pixels
 
 
 def ground_transfer(rig, src, dst):
     return np.linalg.inv(rig.to_reference[dst]) @ rig.to_reference[src]
-
-
-def _hull(points):
-    return cv2.convexHull(np.float32(points)).reshape(-1, 2)
 
 
 def _pairs(rig, epipolar_files, seq, sizes):
@@ -59,40 +55,40 @@ def _pairs(rig, epipolar_files, seq, sizes):
     return rig
 
 
-def load_rig(path, seq, cams, sizes):
-    path = Path(path)
-    data = json.loads(path.read_text(encoding="utf-8"))
+def rig_from_cameras(cameras_path, tables_path, seq, cams, sizes, reference=15, seated_height=1.1):
+    """Rig from per-camera models (tools/bundle_calib.py). All geometry is in lens-corrected pixels (rig.lens has
+    each camera's k): ground and seated-plane transfers are exact plane homographies, F comes from the poses.
+    Seated people use the horizontal plane at seated_height metres (shoulders/head of a seated adult)."""
+    from camera_model import load_cameras
+    from lens import undistort_points
+    data = json.loads(Path(cameras_path).read_text(encoding="utf-8"))
     if data["sequence"] != seq:
-        raise ValueError("Rig sekansı kaynakla uyuşmuyor")
-    ref = int(data["reference"])
-    if ref not in cams:
-        raise ValueError("Referans kamera işlenen kameralar arasında olmalı")
-    to_reference, hulls, ref_points = {ref: np.eye(3)}, {}, []
-    for cam in cams:
-        if cam == ref:
-            continue
-        chain = data["ground"].get(str(cam))
-        if not chain:
-            raise ValueError(f"cam{cam} için zemin kalibrasyonu yok")
-        matrix, expected = np.eye(3), ref
-        for k, name in enumerate(chain):
-            raw = json.loads((path.parent / name).read_text(encoding="utf-8"))
-            first, second = raw["cameras"]
-            if first != expected:
-                raise ValueError(f"cam{cam}: zemin zinciri kopuk ({name})")
-            calib = load_calibration(path.parent / name, seq, [first, second], [sizes[first], sizes[second]])
-            matrix = matrix @ np.asarray(calib["matrix"], dtype=float)
-            if k == 0:
-                ref_points += calib["overlap"][0]
-            expected = second
-        if expected != cam:
-            raise ValueError(f"cam{cam}: zemin zinciri kopuk")
-        to_reference[cam] = matrix
-        hulls[cam] = np.float32(calib["overlap"][1])
-    hulls[ref] = _hull(ref_points)
-    tables = {cam: {int(k): int(v) for k, v in data.get("tables", {}).get(str(cam), {}).items()} for cam in cams}
-    rig = Rig(seq, list(cams), ref, to_reference, hulls, tables, {})
-    return _pairs(rig, [path.parent / name for name in data.get("epipolar", [])], seq, sizes)
+        raise ValueError(f"{Path(cameras_path).name}: sekans {data['sequence']}, kaynak {seq}")
+    models = load_cameras(cameras_path)
+    for c in cams:
+        if c not in models or list(models[c].size) != list(sizes[c]):
+            raise ValueError(f"cam{c}: kalibrasyon yok ya da görüntü boyutu uyuşmuyor")
+    raw = json.loads(Path(tables_path).read_text(encoding="utf-8"))
+    tables = {c: {int(k): int(v) for k, v in raw.get(str(c), {}).items()} for c in cams}
+    ground = {c: models[c].plane_homography(0.0) for c in cams}
+    seated = {c: models[c].plane_homography(seated_height) for c in cams}
+    hulls = {}
+    for c in cams:
+        w, h = sizes[c]
+        border = np.float64([[x, 0] for x in np.linspace(0, w - 1, 20)] + [[w - 1, y] for y in np.linspace(0, h - 1, 12)]
+                            + [[x, h - 1] for x in np.linspace(w - 1, 0, 20)] + [[0, y] for y in np.linspace(h - 1, 0, 12)])
+        hulls[c] = np.float32(undistort_points(border, models[c].k, models[c].size))
+    rig = Rig(seq, list(cams), reference,
+              {c: ground[reference] @ np.linalg.inv(ground[c]) for c in cams}, hulls, tables, {},
+              {c: models[c].k for c in cams})
+    for i, j in combinations(sorted(cams), 2):
+        a, b = models[i], models[j]
+        R, t = b.R @ a.R.T, b.R @ (a.C - b.C)
+        E = np.array([[0, -t[2], t[1]], [t[2], 0, -t[0]], [-t[1], t[0], 0]]) @ R
+        F = np.linalg.inv(b.K).T @ E @ np.linalg.inv(a.K)
+        rig.pairs[(i, j)] = PairGeometry(ground[i] @ np.linalg.inv(ground[j]), F / np.linalg.norm(F),
+                                         seated[j] @ np.linalg.inv(seated[i]))
+    return rig
 
 
 def rig_from_pair(calibration, epipolar, seq, cams, sizes):

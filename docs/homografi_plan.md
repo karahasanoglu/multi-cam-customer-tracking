@@ -139,15 +139,15 @@ Kod dört kamerayı destekliyor, ama cam13 ve cam14 için kalibrasyon yapılamad
 çiftinde çalışıyor.
 
 **Hazır olanlar**
-- `src/rig.py`: Her kameranın zeminini referans kameraya bağlayan yapılandırma (`--rig`). Zincirleme bağlantıyı ve
-  epipolar dosyalarını yükler. İki kameralı pilot, içeride tek çiftli bir rig olarak çalışır.
+- `src/rig.py`: cam15–cam16 pilot çiftinin geometrisi (`rig_from_pair`). Dört kameralı rig yükleyicisi (`load_rig`,
+  `--rig`, `calib_assist.py grid`) kalibrasyon kurulamadığı için 29 Kasım'da kaldırıldı.
 - `src/global_tracking.py` → `MultiCamTracker`: 2–4 kamerada kimlik ataması. Dolaylı bağlantı ve "bir kamerada bir G"
   kuralı var. İki ayrı G, 6 ardışık karede doğrulanırsa ve hiçbir kamerada aynı anda iki kişi oluşmuyorsa birleşir.
-- `src/run_multicam.py`: `--cams` 2–4 kamera alır. 4 kamerada 2×2 `grid.mp4` üretir. İki kameralı komutun çıktısı
+- `src/run_multicam.py`: İki kameralı pilot (`--cams 15 16 --calibration ...`). İki kameralı komutun çıktısı
   önceki sürümle birebir aynıdır (6.176 satır, global ID farkı 0).
 - `src/lens.py` ve `configs/lens.json`: Tek parametreli lens bozulması modeli; dört kamera için ortak k = -0,26.
   Henüz pipeline'a bağlı değil, yalnız kalibrasyon aracında kullanılıyor.
-- `tools/calib_assist.py`: Arka plan görüntüsü, SIFT adayları, nokta kırpıntıları, zemin ızgarası ve lens tahmini.
+- `tools/calib_assist.py`: Arka plan görüntüsü, SIFT adayları, nokta kırpıntıları, lens tahmini ve kroki mozaiği.
 
 **Neden durdu**
 - cam13 ve cam14 odaya karşı uçtan bakıyor. cam15 ile ortak alan görüntü kenarlarına düşüyor ve sık sık kapanıyor.

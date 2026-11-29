@@ -8,9 +8,20 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from global_tracking import GlobalTracker, Observation, observe
+from global_tracking import MultiCamTracker, Observation, observe
 from pair_calibration import calibrate, load_calibration, project
+from rig import PairGeometry
 from run_multicam import align_frames
+
+
+def pair_tracker(fundamental=None, seated_matrix=None):
+    """İki kamera; ikinci kameranın noktaları zaten birinci kameranın pikselinde."""
+    return MultiCamTracker([0, 1], {(0, 1): PairGeometry(np.eye(3), fundamental, seated_matrix)})
+
+
+def step(tracker, left, right):
+    out = tracker.update({0: left, 1: right})
+    return [out[0], out[1]]
 
 
 def obs(tid, x=50, embedding=(1., 0.), table=None, ground=True, inside=True):
@@ -44,31 +55,31 @@ class PairTests(unittest.TestCase):
             list(align_frames([[(1, 0, 1), (3, .4, 2)]] * 2))
 
     def test_confirmation_and_crossing(self):
-        tr = GlobalTracker()
+        tr = pair_tracker()
         first = [obs(1), obs(2, 110, (0., 1.))]
         second = [obs(8), obs(9, 110, (0., 1.))]
-        self.assertEqual(tr.update(first, second), [[None, None]] * 2)
-        tr.update(first, [])
+        self.assertEqual(step(tr, first, second), [[None, None]] * 2)
+        step(tr, first, [])
         for _ in range(2):
-            self.assertEqual(tr.update(first, second), [[None, None]] * 2)
-        ids = tr.update(first, second)
+            self.assertEqual(step(tr, first, second), [[None, None]] * 2)
+        ids = step(tr, first, second)
         self.assertEqual(ids[0], ids[1])
         self.assertNotEqual(*ids[0])
         crossing = [obs(8, 110, (0., 1.)), obs(9)]
-        self.assertEqual(tr.update(first, crossing), ids)
+        self.assertEqual(step(tr, first, crossing), ids)
 
     def test_handoff_and_retired_alias(self):
-        tr = GlobalTracker()
+        tr = pair_tracker()
         for _ in range(3):
-            gids = tr.update([obs(1)], [obs(9)])
+            gids = step(tr, [obs(1)], [obs(9)])
         gid = gids[0][0]
-        self.assertEqual(tr.update([], [obs(9)])[1], [gid])
+        self.assertEqual(step(tr, [], [obs(9)])[1], [gid])
         for _ in range(2):
-            self.assertEqual(tr.update([obs(4)], [obs(9)])[0], [None])
-        self.assertEqual(tr.update([obs(4)], [obs(9)]), [[gid], [gid]])
-        self.assertEqual(tr.update([obs(1), obs(4)], [obs(9)])[0], [None, gid])
+            self.assertEqual(step(tr, [obs(4)], [obs(9)])[0], [None])
+        self.assertEqual(step(tr, [obs(4)], [obs(9)]), [[gid], [gid]])
+        self.assertEqual(step(tr, [obs(1), obs(4)], [obs(9)])[0], [None, gid])
         tr.remap(0, {4: 20}, set())
-        self.assertEqual(tr.update([obs(20)], [obs(9)])[0], [gid])
+        self.assertEqual(step(tr, [obs(20)], [obs(9)])[0], [gid])
         tr.remap(0, {}, {20})
         self.assertFalse(tr.bindings[0])
 
@@ -84,20 +95,20 @@ class PairTests(unittest.TestCase):
 
         left = [seated(i, y) for i, y in [(1, 15), (2, 40), (3, 65)]]
         right = [seated(i, y) for i, y in [(8, 80), (9, 30), (7, 55)]]
-        tr = GlobalTracker(F)
+        tr = pair_tracker(F)
         for _ in range(2):
-            self.assertEqual(tr.update(left, right), [[None] * 3] * 2)
-        a, b = tr.update(left, right)
+            self.assertEqual(step(tr, left, right), [[None] * 3] * 2)
+        a, b = step(tr, left, right)
         self.assertEqual(len(set(a)), 3)
         self.assertEqual(b, [a[2], a[0], a[1]])
 
         for alternative in [seated(4, 80), seated(4, 30, table=2), seated(4, 30, shoulder_confidence=.1)]:
-            tr = GlobalTracker(F)
+            tr = pair_tracker(F)
             for _ in range(3):
-                self.assertEqual(tr.update(left[:1], [alternative]), [[None], [None]])
-        legacy = GlobalTracker()
+                self.assertEqual(step(tr, left[:1], [alternative]), [[None], [None]])
+        legacy = pair_tracker()
         for _ in range(3):
-            self.assertEqual(legacy.update(left[:1], right[1:2]), [[None], [None]])
+            self.assertEqual(step(legacy, left[:1], right[1:2]), [[None], [None]])
 
     def test_seated_plane_resolves_two_seats_on_the_same_epipolar_line(self):
         fundamental = np.array([[0., 0., 0.], [0., 0., -1.], [0., 1., 15.]])
@@ -111,24 +122,24 @@ class PairTests(unittest.TestCase):
 
         left = [seated(1, 30, 25), seated(2, 120, 25)]
         right = [seated(8, 145, 40), seated(9, 55, 40)]
-        epipolar_only = GlobalTracker(fundamental)
-        calibrated = GlobalTracker(fundamental, seated_matrix)
+        epipolar_only = pair_tracker(fundamental)
+        calibrated = pair_tracker(fundamental, seated_matrix)
         for _ in range(2):
-            self.assertEqual(epipolar_only.update(left, right), [[None, None]] * 2)
-            self.assertEqual(calibrated.update(left, right), [[None, None]] * 2)
-        self.assertEqual(epipolar_only.update(left, right), [[None, None]] * 2)
-        self.assertEqual(calibrated.update(left, right), [[1, 2], [2, 1]])
+            self.assertEqual(step(epipolar_only, left, right), [[None, None]] * 2)
+            self.assertEqual(step(calibrated, left, right), [[None, None]] * 2)
+        self.assertEqual(step(epipolar_only, left, right), [[None, None]] * 2)
+        self.assertEqual(step(calibrated, left, right), [[1, 2], [2, 1]])
 
     def test_seated_ambiguity_and_overlap(self):
-        tr = GlobalTracker()
+        tr = pair_tracker()
         a = obs(1, table=3, ground=False)
         b = obs(9, table=3, ground=False)
         for _ in range(4):
-            self.assertEqual(tr.update([a], [b, obs(8, table=3, ground=False)]), [[None], [None, None]])
-            self.assertEqual(tr.update([a], [obs(9, table=1, ground=False)]), [[None], [None]])
-            self.assertEqual(tr.update([a], [obs(9, table=3, inside=False)]), [[None], [None]])
+            self.assertEqual(step(tr, [a], [b, obs(8, table=3, ground=False)]), [[None], [None, None]])
+            self.assertEqual(step(tr, [a], [obs(9, table=1, ground=False)]), [[None], [None]])
+            self.assertEqual(step(tr, [a], [obs(9, table=3, inside=False)]), [[None], [None]])
         for _ in range(3):
-            gids = tr.update([a], [b])
+            gids = step(tr, [a], [b])
         self.assertEqual(gids, [[1], [1]])
         hull = np.float32([[0, 0], [80, 0], [80, 80], [0, 80]])
         kp = np.zeros((17, 3))

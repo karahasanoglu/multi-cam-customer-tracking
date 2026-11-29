@@ -5,7 +5,6 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from pair_calibration import project
-from rig import PairGeometry
 from zones import box_poly
 
 SETTINGS = dict(similarity=.75, table_similarity=.85, max_distance_heights=.5,
@@ -277,16 +276,3 @@ class MultiCamTracker:
                 if not self._apply(key, length, present):
                     self.pending[key] = length
         return {c: [self.bindings[c].get(o.local_id) for o in groups[c]] for c in self.cameras}
-
-
-class GlobalTracker(MultiCamTracker):
-    """Two-camera interface: observations of the second camera are already in the first camera's pixels."""
-
-    def __init__(self, fundamental=None, seated_matrix=None):
-        def array(m):
-            return None if m is None else np.asarray(m, dtype=float)
-        super().__init__([0, 1], {(0, 1): PairGeometry(np.eye(3), array(fundamental), array(seated_matrix))})
-
-    def update(self, left, right):
-        out = super().update({0: left, 1: right})
-        return [out[0], out[1]]
