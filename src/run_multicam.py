@@ -1,5 +1,12 @@
+"""Çok kameralı takip: kamera başına poz, ReID, yerel takip ve duruş; kameralar arası ortak kimlik (WorldTracker);
+video (paired.mp4 / grid.mp4), tracks.csv, run.json ve masa / kuyruk istatistikleri (stats/).
+
+    python src/run_multicam.py --seq E_k01 --cams 15 16
+"""
 import argparse
 import colorsys
+import csv
+from collections import Counter, deque
 from contextlib import ExitStack
 from itertools import chain, zip_longest
 from pathlib import Path
@@ -10,15 +17,16 @@ import torch
 from ultralytics import YOLO
 
 import config
+import table_stats
 import zones
 from common import Scene
 from draw import draw_label
-from global_tracking import MultiCamTracker, SETTINGS, observe
-from reid import ReID
 from lens import undistort_points
-from rig import rig_from_cameras, rig_from_pair
+from reid import ReID
+from rig import rig_from_cameras
 from run_pose_tracking_lstm import make_step
 from runtime_io import open_csv, open_source, publish, staging_directory, write_metadata
+from world_tracking import SETTINGS, WorldTracker, observe
 
 
 def align_frames(sources, cams=(1, 2), strict=True):
@@ -30,6 +38,25 @@ def align_frames(sources, cams=(1, 2), strict=True):
             if item is None or item[0] != idx:
                 raise ValueError(f"cam{cam:02d}: senkron kare eksik: {idx}")
         yield idx, [item[2] for item in pair]
+
+
+def source_times(seq, source_fps=29.97):
+    """Seconds of each sequence frame from clip_map.csv: frames of one clip are orig_frame apart in the source video,
+    consecutive clips are taken as back to back. None without a clip map."""
+    path = config.DATA_DIR / seq / "clip_map.csv"
+    if not path.is_file():
+        return None
+    times, previous = [], None
+    with open(path, encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            if previous is None:
+                times.append(0.0)
+            elif row["clip"] == previous["clip"]:
+                times.append(times[-1] + (int(row["orig_frame"]) - int(previous["orig_frame"])) / source_fps)
+            else:
+                times.append(times[-1] + 1 / config.FPS)
+            previous = row
+    return times
 
 
 def renumber(frames):
@@ -46,21 +73,38 @@ def compose_panes(panes):
 
 
 def draw_id(frame, box, cam, local, gid):
-    color = (110, 110, 110)
-    if gid is not None:
-        rgb = colorsys.hsv_to_rgb((gid * .618034) % 1, .85, .85)
-        color = tuple(round(c * 255) for c in reversed(rgb))
+    rgb = colorsys.hsv_to_rgb((gid * .618034) % 1, .85, .85)
+    color = tuple(round(c * 255) for c in reversed(rgb))
     x, y, x2, y2 = map(int, box)
     cv2.rectangle(frame, (x, y), (x2, y2), color, 3)
-    if gid is not None:
-        draw_label(frame, f"G{gid}", x, y, color)
+    draw_label(frame, f"G{gid}", x, y, color)
     cv2.putText(frame, f"cam{cam}:{local}", (x + 2, max(15, y + 17)), cv2.FONT_HERSHEY_SIMPLEX,
                 .48, (255, 255, 255), 2, cv2.LINE_AA)
 
 
+def undistort_view(box, kp, k, size):
+    """Box and keypoints in lens-corrected pixels, like the camera models."""
+    kp = kp.copy()
+    kp[:, :2] = undistort_points(kp[:, :2], k, size)
+    corners = undistort_points(np.float64([[box[0], box[1]], [box[2], box[1]], [box[0], box[3]], [box[2], box[3]]]),
+                               k, size)
+    return np.array([*corners.min(0), *corners.max(0)]), kp
+
+
+def zone_of(area, box):
+    """'queue' when the feet (box bottom centre) are in a drawn queue zone; without one, 'counter' in front of the
+    counter."""
+    if area.get("queue"):
+        inside = any(zones.contains(q, ((box[0] + box[2]) / 2, box[3])) for q in area["queue"])
+        return "queue" if inside else ""
+    return "counter" if zones.at_counter(area, box) and not zones.behind_counter(area, box) else ""
+
+
 def run(args):
     cams = args.cams
-    target = config.OUT_DIR / "multicam" / "_".join([args.seq, *(f"cam{c:02d}" for c in cams), *([args.tag] if args.tag else [])])
+    target = config.OUT_DIR / "multicam" / "_".join([args.seq, *(f"cam{c:02d}" for c in cams),
+                                                     *([args.tag] if args.tag else [])])
+    cameras = args.cameras or config.seq_config(args.seq, "cameras")
     with ExitStack() as stack:
         videos = dict(zip(cams, args.videos)) if args.videos else {}
         sources = [stack.enter_context(open_source(argparse.Namespace(video=str(videos[c]) if videos else None,
@@ -69,11 +113,8 @@ def run(args):
         frames = align_frames(streams, cams, strict=not videos)
         first = next(frames)
         sizes = {c: list(im.shape[1::-1]) for c, im in zip(cams, first[1])}
-        if args.cameras:
-            rig = rig_from_cameras(args.cameras, args.tables or config.ROOT / "configs" / f"{args.seq}_tables.json",
-                                   args.seq, cams, sizes)
-        else:
-            rig = rig_from_pair(args.calibration, args.epipolar, args.seq, cams, sizes)
+        rig = rig_from_cameras(cameras, args.tables or config.seq_config(args.seq, "tables"),
+                               args.seq, cams, sizes)
         areas = {}
         for c in cams:
             zone_path = config.DATA_DIR / args.seq / f"cam{c:02d}" / "zones.json"
@@ -81,21 +122,19 @@ def run(args):
             if rig.tables[c].keys() - areas[c].get("table", {}).keys():
                 raise ValueError(f"cam{c} için bilinmeyen masa numarası")
         device = 0 if torch.cuda.is_available() else "cpu"
-        models = YOLO(str(config.POSE_MODEL)), ReID(device)
+        models = YOLO(str(config.POSE_MODEL)), ReID(device, args.reid)
         steps = {c: make_step(device, config.FPS, areas[c], config.IMGSZ, with_embeddings=True, models=models)
                  for c in cams}
         scenes = {c: Scene(areas[c], config.FPS) for c in cams}
-        matcher = MultiCamTracker(cams, rig.pairs)
+        matcher = WorldTracker(cams, rig.projections, config.FPS)
+        times = None if videos else source_times(args.seq)
         folder = staging_directory(target)
-        details = dict(sequence=args.seq, cameras=cams, calibration=str(args.cameras or args.calibration),
-                       reference=rig.reference, to_reference={c: m.tolist() for c, m in rig.to_reference.items()},
-                       pairs=[dict(cameras=list(p), fundamental=g.fundamental is not None,
-                                   seated=g.seated_matrix is not None) for p, g in rig.pairs.items()],
-                       settings=SETTINGS, frames=0, fps=config.FPS,
+        details = dict(sequence=args.seq, cameras=cams, calibration=str(cameras), reid=str(args.reid or config.REID_MODEL),
+                       output_lag_frames=args.lag, settings=SETTINGS, frames=0, fps=config.FPS,
                        videos={c: str(v) for c, v in videos.items()},
                        device="cuda" if device == 0 else "cpu", status="running")
         write_metadata(folder, details)
-        shown_ids, counts = set(), {"rows": 0, "with_gid": 0}
+        shown_ids, counts = set(), {"rows": 0}
         try:
             with ExitStack() as outputs:
                 height = min(540, *(size[1] for size in sizes.values()))
@@ -109,10 +148,43 @@ def run(args):
                 if not writer.isOpened():
                     raise ValueError("Çok kameralı video yazıcısı açılamadı")
                 rows = open_csv(outputs, folder, "tracks.csv",
-                                ["frame", "camera", "local_id", "global_id", "local_table", "shared_table",
-                                 "status", "x1", "y1", "x2", "y2"])
+                                ["frame", "time_sec", "camera", "local_id", "global_id", "local_table",
+                                 "shared_table", "status", "posture", "zone", "x1", "y1", "x2", "y2"])
+                buffer, written = deque(), [0]
+
+                def emit(item):
+                    """Draw and write one buffered frame. IDs merged since then are drawn as their survivor; queue
+                    corrections are drawn from the moment the person left the queue."""
+                    idx, images, groups, local_tables, raw_boxes, places, assignments = item
+                    seconds = times[idx - 1] if times else (idx - 1) / config.FPS
+                    fixes = {(r["camera"], r["local_id"], r["old"]): r["new"] for r in matcher.relabels
+                             if r["since"] <= idx < r["frame"]}
+                    ids = {c: [matcher.resolve(fixes.get((c, o.local_id, g), g)) for o, g in zip(groups[c],
+                                                                                                assignments[c])]
+                           for c in cams}
+                    spread = Counter(g for c in cams for g in set(ids[c]))
+                    panes = []
+                    for c, frame in zip(cams, images):
+                        for o, gid, table, raw, zone in zip(groups[c], ids[c], local_tables[c], raw_boxes[c],
+                                                            places[c]):
+                            counts["rows"] += 1
+                            rows.writerow([idx, round(seconds, 3), c, o.local_id, gid, table or "",
+                                           o.shared_table or "", "confirmed" if spread[gid] > 1 else "single",
+                                           o.posture, zone, *(round(float(v), 1) for v in raw)])
+                            draw_id(frame, raw, c, o.local_id, gid)
+                            shown_ids.add(gid)
+                        pane = cv2.resize(frame, pane_size)
+                        draw_label(pane, f"cam{c}  frame {idx}", 6, 24, (50, 50, 50))
+                        panes.append(pane)
+                    # Unevenly spaced source frames are repeated so that the video plays in source time.
+                    repeat = max(1, round(times[idx] * config.FPS) - written[0]) if times and idx < len(times) else 1
+                    for _ in range(repeat):
+                        writer.write(compose_panes(panes))
+                    written[0] += repeat
+                    details["frames"] = idx
+
                 for idx, images in chain([first], frames):
-                    groups, local_tables, raw_boxes = {}, {}, {}
+                    groups, local_tables, raw_boxes, places = {}, {}, {}, {}
                     for c, frame in zip(cams, images):
                         if list(frame.shape[1::-1]) != sizes[c]:
                             raise ValueError(f"cam{c}, kare {idx}: görüntü boyutu değişti")
@@ -124,66 +196,49 @@ def run(args):
                         obs, tables = [], []
                         for box, tid, kp, d, emb in zip(boxes, ids, kpts, decisions, embeddings):
                             table = None if tid in scenes[c].staff else scenes[c].tables[tid].table
-                            if c in rig.lens:
-                                # Model-based rig: keypoints and box in lens-corrected pixels, like its geometry.
-                                k, size = rig.lens[c], sizes[c]
-                                kp = kp.copy()
-                                kp[:, :2] = undistort_points(kp[:, :2], k, size)
-                                corners = undistort_points(np.float64([[box[0], box[1]], [box[2], box[1]],
-                                                                       [box[0], box[3]], [box[2], box[3]]]), k, size)
-                                box = np.array([*corners.min(0), *corners.max(0)])
-                            # Points stay in the camera's own pixels; the tracker transfers them per pair.
-                            obs.append(observe(tid, box, kp, d[-1], rig.tables[c].get(table), emb,
-                                               rig.hulls[c], np.eye(3)))
+                            box, kp = undistort_view(box, kp, rig.lens[c], sizes[c])
+                            obs.append(observe(tid, box, kp, d[-1], rig.tables[c].get(table), emb))
                             tables.append(table)
                         groups[c], local_tables[c], raw_boxes[c] = obs, tables, boxes
-                    assignments = matcher.update(groups)
-                    provisional = {k[:2] for k in matcher.pending} | {k[2:] for k in matcher.pending}
-                    panes = []
-                    for c, frame in zip(cams, images):
-                        for o, gid, table, raw in zip(groups[c], assignments[c], local_tables[c], raw_boxes[c]):
-                            status = "confirmed" if gid else ("pending" if (c, o.local_id) in provisional else "local")
-                            counts["rows"] += 1
-                            counts["with_gid"] += bool(gid)
-                            rows.writerow([idx, c, o.local_id, gid or "", table or "", o.shared_table or "",
-                                           status, *(round(float(v), 1) for v in raw)])
-                            draw_id(frame, raw, c, o.local_id, gid)
-                            if gid:
-                                shown_ids.add(gid)
-                        pane = cv2.resize(frame, pane_size)
-                        draw_label(pane, f"cam{c}  frame {idx}", 6, 24, (50, 50, 50))
-                        panes.append(pane)
-                    writer.write(compose_panes(panes))
-                    details["frames"] = idx
+                        places[c] = [zone_of(areas[c], box) for box in boxes]
+                    queue = {c: {o.local_id for o, table, zone in zip(groups[c], local_tables[c], places[c])
+                                 if zone == "queue" and o.posture == "Standing" and table is None} for c in cams}
+                    assignments = matcher.update(groups, times[idx - 1] if times else None, queue)
+                    buffer.append((idx, images, groups, local_tables, raw_boxes, places, assignments))
+                    if len(buffer) > args.lag:
+                        emit(buffer.popleft())
+                while buffer:
+                    emit(buffer.popleft())
         except BaseException as exc:
             details.update(status="failed", error=str(exc))
             write_metadata(folder, details)
             raise
-        details.update(status="complete", confirmed_ids=len(shown_ids), observations=counts["rows"],
-                       link_breaks=matcher.breaks,
-                       share_with_gid=round(counts["with_gid"] / max(counts["rows"], 1), 3))
+        details.update(status="complete", global_ids=len(shown_ids), observations=counts["rows"],
+                       link_breaks=matcher.breaks, merges=matcher.merges)
+        try:
+            table_stats.compute(folder, name=target.name)
+        except Exception as exc:  # the tracking output is published anyway
+            details["stats_error"] = str(exc)
+            print("istatistik üretilemedi:", exc)
         write_metadata(folder, details)
         print(publish(folder, target, "complete"))
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--seq", default="E_s01")
     parser.add_argument("--cams", type=int, nargs="+", default=[15, 16])
-    parser.add_argument("--calibration", type=Path, help="İki kameralı zemin kalibrasyonu")
-    parser.add_argument("--cameras", type=Path,
-                        help="Kamera modelleri (tools/bundle_calib.py: configs/<seq>_cameras.json); 2-4 kamera")
-    parser.add_argument("--tables", type=Path, help="ortak masa eşlemesi (varsayılan configs/<seq>_tables.json)")
+    parser.add_argument("--cameras", type=Path, help="kamera modelleri (varsayılan configs/<mekân>/<seq>/cameras.json)")
+    parser.add_argument("--tables", type=Path, help="ortak masa eşlemesi (varsayılan configs/<mekân>/<seq>/tables.json)")
     parser.add_argument("--videos", type=Path, nargs="+",
                         help="kamera başına video dosyası (--cams sırasıyla); verilmezse veri setinin kareleri okunur")
-    parser.add_argument("--tag", help="çıktı klasörü adına eklenir (aynı kameralarla farklı kalibrasyonları ayırmak için)")
-    parser.add_argument("--epipolar", type=Path,
-                        help="Üst gövde kalibrasyonu (varsayılan: zemin dosyasının yanında <ad>_epipolar.json)")
+    parser.add_argument("--tag", help="çıktı klasörü adına eklenir")
+    parser.add_argument("--lag", type=int, default=25,
+                        help="çıktı bu kadar kare geç yazılır; bu sürede birleşen kimlikler baştan son hâliyle çizilir")
+    parser.add_argument("--reid", type=Path, help="OSNet ağırlıkları (varsayılan config.REID_MODEL)")
     args = parser.parse_args()
     if len(set(args.cams)) != len(args.cams) or not 2 <= len(args.cams) <= 4:
         parser.error("2-4 farklı kamera gerekli")
     if args.videos and len(args.videos) != len(args.cams):
         parser.error("--videos, --cams ile aynı sayıda olmalı")
-    if not args.cameras and (not args.calibration or len(args.cams) != 2):
-        parser.error("--cameras ya da iki kamera için --calibration gerekli")
     run(args)

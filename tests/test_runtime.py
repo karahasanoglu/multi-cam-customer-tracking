@@ -80,7 +80,7 @@ class RuntimeTests(unittest.TestCase):
         boxes = [BOX, BOX + 25]
         labels, confidence = model.classify_tracks(1, [3, 9], boxes, [KP, KP], 1080)
         for i, box in enumerate(boxes):
-            expected, scores = model.classify(box[None], KP[None], 1080)
+            expected, scores = model.predict([pose_features(box[None], KP[None], 1080)])
             self.assertEqual(labels[i], expected[0])
             self.assertAlmostEqual(confidence[i], scores[0], places=5)
         model.smooth(1, [3], [0], [.95], [False])

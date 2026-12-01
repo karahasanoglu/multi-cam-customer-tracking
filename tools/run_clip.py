@@ -7,10 +7,10 @@ Girdi klasörü: kamera başına bir video, `camNN*.mp4` ya da `camNN/video.mp4`
 Videolar baştan senkron varsayılır; en kısa videoda durulur.
 
 Kamera başına kapı (referans sekansa göre): inlier >= 100, kalıntı medyanı <= 2 px, saf dönmeden sapma <= 0,02.
-Kapıdan geçemeyen kamera (taşınmış ya da çok farklı görüntü) geometriden çıkarılır ve yalnız görünüşle eşlenir;
+Kapıdan geçemeyen kamera (taşınmış ya da çok farklı görüntü) takibe alınmaz;
 bu durum ekrana ve run.json'a uyarı olarak yazılır.
 
-Çıktı: outputs/multicam/<ad>_camNN_.../ (video, tracks.csv, run.json); ara dosyalar configs/<ad>_*.json,
+Çıktı: outputs/multicam/<ad>_camNN_.../ (video, tracks.csv, run.json); ara dosyalar configs/<mekân>/<ad>/*.json,
 data/cafe_rt/sequences/<ad>/camNN/zones.json, outputs/calibration/<ad>_camNN_bg.png."""
 import argparse
 import json
@@ -61,7 +61,7 @@ def main():
     videos = find_videos(a.input)
     if len(videos) < 2:
         raise SystemExit(f"{a.input}: en az iki kamera videosu gerekli, bulunan {sorted(videos)}")
-    models = load_cameras(config.ROOT / "configs" / f"{a.reference}_cameras.json")
+    models = load_cameras(config.seq_config(a.reference, "cameras"))
     k = next(iter(models.values())).k
     OUT.mkdir(parents=True, exist_ok=True)
     report, passed = {}, {}
@@ -91,30 +91,31 @@ def main():
                          "bir kerelik kalibrasyon gerekli (docs/landmark_rehberi.md).")
     failed = sorted(set(videos) - set(passed))
     if failed:
-        print(f"UYARI: {', '.join(f'cam{c}' for c in failed)} geometriden çıkarıldı, yalnız görünüşle eşlenecek.")
-    configs = config.ROOT / "configs"
-    (configs / f"{a.name}_transfer.json").write_text(json.dumps(
+        print(f"UYARI: {', '.join(f'cam{c}' for c in failed)} referans sekansa eşlenemedi, takibe alınmadı.")
+    config.seq_config(a.reference, "cameras").parent.parent.joinpath(a.name).mkdir(parents=True, exist_ok=True)
+    config.seq_config(a.name, "transfer").write_text(json.dumps(
         {"sequence": a.name, "reference": a.reference, "k": k, "cameras": {str(c): v for c, v in passed.items()}},
         indent=1), encoding="utf-8")
-    angles = transfer(a.name, a.reference, pilot=False)
+    angles = transfer(a.name, a.reference)
     for c, (angle, _) in angles.items():
         report[c]["rotation_deg"] = round(angle, 2)
-    tables = json.loads((configs / f"{a.name}_tables.json").read_text(encoding="utf-8"))
+    tables = json.loads(config.seq_config(a.name, "tables").read_text(encoding="utf-8"))
     tables = {key: value for key, value in tables.items() if not key.isdigit() or int(key) in passed}
-    (configs / f"{a.name}_tables.json").write_text(json.dumps(tables, indent=1), encoding="utf-8")
+    config.seq_config(a.name, "tables").write_text(json.dumps(tables, indent=1), encoding="utf-8")
 
     import run_multicam
-    cams = sorted(videos)
-    args = argparse.Namespace(seq=a.name, cams=cams, calibration=None, epipolar=None,
-                              cameras=configs / f"{a.name}_cameras.json", tables=configs / f"{a.name}_tables.json",
-                              videos=[videos[c] for c in cams], tag=None)
+    cams = sorted(passed)
+    if len(cams) < 2:
+        raise SystemExit("Geometrisi doğrulanan en az iki kamera gerekli.")
+    args = argparse.Namespace(seq=a.name, cams=cams, cameras=None, tables=None, videos=[videos[c] for c in cams], tag=None,
+                              lag=25, reid=None)
     run_multicam.run(args)
     target = config.OUT_DIR / "multicam" / "_".join([a.name, *(f"cam{c:02d}" for c in cams)])
     meta = json.loads((target / "run.json").read_text(encoding="utf-8"))
     meta["clip"] = {"input": str(a.input), "reference": a.reference,
                     "cameras": {str(c): v for c, v in report.items()}, "geometry_excluded": failed}
     (target / "run.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"kare {meta['frames']}, ortak kimlik (G) taşıyan gözlem %{100 * meta['share_with_gid']:.0f}")
+    print(f"kare {meta['frames']}, ortak kimlik {meta['global_ids']}")
     print(target)
 
 

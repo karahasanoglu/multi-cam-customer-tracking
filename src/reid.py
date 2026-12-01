@@ -1,4 +1,6 @@
+import re
 from collections import Counter, defaultdict
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -13,10 +15,15 @@ import config
 class ReID:
     """Kişi kırpıntılarından OSNet ile birim uzunlukta 512 boyutlu görünüş vektörü çıkarır."""
 
-    def __init__(self, device):
+    def __init__(self, device, path=None):
+        """path: OSNet ağırlıkları (varsayılan config.REID_MODEL); mimari dosya adından, örn. osnet_ibn_x1_0_msmt17.pt ->
+        osnet_ibn_x1_0."""
         self.device = "cuda" if device == 0 else "cpu"
-        model = build_backbone("osnet_x1_0", num_classes=1, pretrained=False, loss="triplet")
-        keys = model.load_state_dict(torch.load(config.REID_MODEL, map_location="cpu"), strict=False)
+        path = Path(path or config.REID_MODEL)
+        arch = re.match(r"(.*_x\d+_\d+)", path.stem)[1]
+        model = build_backbone(arch, num_classes=1, pretrained=False, loss="triplet")
+        state = {k: v for k, v in torch.load(path, map_location="cpu").items() if not k.startswith("classifier.")}
+        keys = model.load_state_dict(state, strict=False)
         invalid = [k for k in keys.missing_keys + keys.unexpected_keys if not k.startswith("classifier.")]
         if invalid:
             raise ValueError(f"OSNet ağırlıkları modelle uyuşmuyor: {invalid}")

@@ -1,6 +1,6 @@
 """Dört kamerayı landmark ve çizgilerden birlikte kalibre eden demet ayarlaması (dört kamera kalibrasyonu, adım 4).
 
-Girdi: configs/<seq>_landmarks.json (tools/landmark_tool.py) ve configs/<seq>_lens_vp.json (tools/calib_lines.py).
+Girdi: configs/<mekân>/<seq>/landmarks.json (tools/landmark_tool.py) ve configs/<mekân>/<seq>/lens_vp.json (tools/calib_lines.py).
 Bilinmeyenler: ortak odak f ve lens katsayısı k, kamera başına dönme ve merkez, landmark konumları, masa grubu
 yükseklikleri, zemin ve dikey çizgiler. Kalıntı ham pikselde (çizgilerde düzeltilmiş pikselde) ölçülür, Cauchy kaybıyla
 sağlamlaştırılır.
@@ -14,8 +14,7 @@ sağlamlaştırılır.
 - Başlatma: kaçış noktalarından R; dünya eksenlerinin kamera başına 90°'lik dönme belirsizliği, R bilinirken doğrusal
   çözülen merkez ve noktaların en küçük kalıntısıyla seçilir. k için birden çok başlangıç denenir.
 
-Çıktı: configs/<seq>_cameras.json (kameralar, landmark konumları, hatalar) ve configs/<seq>_plan_ba.json
-(floor_plan.load_plan biçiminde zemin homografileri)."""
+Çıktı: configs/<mekân>/<seq>/cameras.json (kameralar, landmark konumları, hatalar)."""
 import argparse
 import json
 import sys
@@ -31,7 +30,7 @@ from scipy.sparse import lil_matrix
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 import config
-from camera_model import Camera, plan_entry, save_cameras
+from camera_model import Camera, save_cameras
 from lens import undistort_points
 
 SIGMA_PX = 2.0
@@ -285,9 +284,9 @@ def initialise(problem, f, k, rotations):
 
 
 def load_points(seq, people=True):
-    """configs/<seq>_landmarks.json; varsa ve istenirse configs/<seq>_people_bridge.json noktaları eklenir."""
-    data = json.loads((config.ROOT / "configs" / f"{seq}_landmarks.json").read_text(encoding="utf-8"))
-    bridge = config.ROOT / "configs" / f"{seq}_people_bridge.json"
+    """configs/<mekân>/<seq>/landmarks.json; varsa ve istenirse configs/<mekân>/<seq>/people_bridge.json noktaları eklenir."""
+    data = json.loads((config.seq_config(seq, "landmarks")).read_text(encoding="utf-8"))
+    bridge = config.seq_config(seq, "people_bridge")
     if people and bridge.exists():
         data = dict(data, points=data["points"] + json.loads(bridge.read_text(encoding="utf-8"))["points"])
     return data
@@ -354,20 +353,14 @@ def main():
     p.add_argument("--no-people", action="store_true", help="kişi köprüsü noktalarını kullanma")
     a = p.parse_args()
     data = load_points(a.seq, not a.no_people)
-    lens_vp = json.loads((config.ROOT / "configs" / f"{a.seq}_lens_vp.json").read_text(encoding="utf-8"))
+    lens_vp = json.loads((config.seq_config(a.seq, "lens_vp")).read_text(encoding="utf-8"))
     problem, x, profile = solve(data, lens_vp, a.cams, a.reference)
     cams = problem.cameras(x)
     rep = report(problem, x)
     vp_k, vp_f = lens_vp["selected"]["k"], lens_vp["selected"]["f"]
     gate = {"rms_ok": bool(rep["rms_px"] <= 3), "max_ok": bool(rep["max_px"] <= 10),
             "lens_ok": bool(abs(x[0] / vp_f - 1) <= .15 and abs(x[1] - vp_k) <= .15 * abs(vp_k))}
-    save_cameras(config.ROOT / "configs" / f"{a.seq}_cameras.json", a.seq, cams, k_profile=profile, gate=gate, **rep)
-    xy = np.array(list(rep["landmarks"].values()))[:, :2]
-    lo, hi = xy.min(0) - 1.0, xy.max(0) + 1.0
-    plan = {"sequence": a.seq, "approximate": True, "units": "m", "source": "tools/bundle_calib.py",
-            "cameras": {str(c): plan_entry(cam, lo, hi) for c, cam in cams.items()}}
-    out = config.ROOT / "configs" / f"{a.seq}_plan_ba.json"
-    out.write_text(json.dumps(plan, indent=1), encoding="utf-8")
+    save_cameras(config.seq_config(a.seq, "cameras"), a.seq, cams, k_profile=profile, gate=gate, **rep)
     print(f"\nf={x[0]:.0f} px, k={x[1]:+.3f}, masa yükseklikleri {rep['table_heights']}")
     for c, cam in cams.items():
         print(f"cam{c}: merkez {np.round(cam.C, 2)} m, yükseklik {cam.C[2]:.2f} m")
@@ -377,7 +370,6 @@ def main():
     for e, n, c in bad:
         print(f"  şüpheli: {n} cam{c} {e:.1f} px")
     print("kapı: " + ", ".join(f"{k} {'GEÇTİ' if v else 'KALDI'}" for k, v in gate.items()))
-    print(out)
 
 
 if __name__ == "__main__":

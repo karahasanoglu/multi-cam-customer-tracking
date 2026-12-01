@@ -1,13 +1,12 @@
 """Bir sekansın kalibrasyonunu ve bölgelerini, kameraların yalnız döndüğü başka bir sekansa taşır.
 
-Girdi: configs/<hedef>_transfer.json (tools/calib_assist.py seqreg: hedef sekansın lens düzeltilmiş pikselleri ->
+Girdi: configs/<mekân>/<hedef>/transfer.json (tools/calib_assist.py seqreg: hedef sekansın lens düzeltilmiş pikselleri ->
 kaynak sekans). Kamera merkezi değişmediği için bu homografi K R_rel K^-1'dir; kamera modelinde R_hedef = R_rel^T R_kaynak.
 Ham pikseldeki her şey (bölgeler, elle kalibrasyon noktaları) lens düzelt -> ters homografi -> lens boz ile taşınır.
 
 Yazılanlar (hedef sekans için):
-- configs/<hedef>_cameras.json        kamera modelleri (kaynak: configs/<kaynak>_cameras.json)
-- configs/<hedef>_tables.json         ortak masa eşlemesi (aynen kopya)
-- configs/<hedef>_cam15_cam16.json ve _epipolar.json   elle kurulan pilot kalibrasyon, noktaları taşınmış ve yeniden doğrulanmış
+- configs/<mekân>/<hedef>/cameras.json        kamera modelleri (kaynak: configs/<mekân>/<kaynak>/cameras.json)
+- configs/<mekân>/<hedef>/tables.json         ortak masa eşlemesi (aynen kopya)
 - data/.../<hedef>/camXX/zones.json   masa ve diğer bölgeler, köşeleri taşınmış"""
 import argparse
 import json
@@ -20,9 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 import config
 from camera_model import Camera, load_cameras, save_cameras
-from epipolar import calibrate_fundamental, fit_tabletop
 from lens import distort_points, undistort_points
-from pair_calibration import calibrate
 
 
 def mover(H, k, size):
@@ -51,14 +48,14 @@ def main():
     transfer(a.seq, a.source)
 
 
-def transfer(seq, source, pilot=True):
+def transfer(seq, source):
     """Dönüş: {kamera: (dönme açısı derece, saf dönmeden sapma)}."""
     a = argparse.Namespace(seq=seq, source=source)
     info = {}
-    transfer = json.loads((config.ROOT / "configs" / f"{a.seq}_transfer.json").read_text(encoding="utf-8"))
+    transfer = json.loads((config.seq_config(a.seq, "transfer")).read_text(encoding="utf-8"))
     if transfer["reference"] != a.source:
         raise SystemExit(f"Aktarım {transfer['reference']} sekansına göre, kaynak {a.source}")
-    models = load_cameras(config.ROOT / "configs" / f"{a.source}_cameras.json")
+    models = load_cameras(config.seq_config(a.source, "cameras"))
     moved, movers = {}, {}
     for c, t in transfer["cameras"].items():
         c, H = int(c), np.asarray(t["H"])
@@ -81,40 +78,10 @@ def transfer(seq, source, pilot=True):
                 q = movers[c](zone["points"])
                 zone["points"] = [[int(np.clip(round(x), 0, w - 1)), int(np.clip(round(y), 0, h - 1))] for x, y in q]
             dst.write_text(json.dumps(zones, indent=1), encoding="utf-8")
-    out = config.ROOT / "configs"
-    save_cameras(out / f"{a.seq}_cameras.json", a.seq, moved, source=a.source)
-    tables = out / f"{a.source}_tables.json"
+    save_cameras(config.seq_config(a.seq, "cameras"), a.seq, moved, source=a.source)
+    tables = config.seq_config(a.source, "tables")
     if tables.exists():
-        (out / f"{a.seq}_tables.json").write_text(tables.read_text(encoding="utf-8"), encoding="utf-8")
-    pilot_file = out / f"{a.source}_cam15_cam16.json"
-    if not (pilot and pilot_file.exists() and {15, 16} <= movers.keys()):
-        return info
-    d = json.loads(pilot_file.read_text(encoding="utf-8"))
-    w, h = models[15].size
-
-    def move(pairs):
-        # Kamera dönünce görüntüden çıkan noktalar atlanır.
-        out = [[[round(float(v), 1) for v in movers[15]([p15])[0]], [round(float(v), 1) for v in movers[16]([p16])[0]]]
-               for p15, p16 in pairs]
-        return [q for q in out if all(0 <= x < w and 0 <= y < h for x, y in q)]
-    res = calibrate(a.seq, [15, 16], d["image_sizes"], move(d["fit"]), move(d["check"]), d["tables"])
-    (out / f"{a.seq}_cam15_cam16.json").write_text(json.dumps(res, indent=2) + "\n", encoding="utf8")
-    print("pilot zemin kontrol hataları (px):", np.round(res["check_errors_px"], 1))
-    e = json.loads((out / f"{a.source}_cam15_cam16_epipolar.json").read_text(encoding="utf-8"))
-    sizes = e["image_sizes"]
-    fit, check = move(e["fit"]), move(e["check"])
-    try:
-        _, errors = calibrate_fundamental(a.seq, [15, 16], sizes, fit, check)
-    except ValueError as exc:
-        # Örneğin bir landmark sekanslar arasında yer değiştirmişse: pilot bu sekansta yalnız zeminle çalışır.
-        print(f"pilot epipolar kalibrasyonu taşınamadı, atlandı: {exc}")
-        return info
-    result = dict(sequence=a.seq, cameras=[15, 16], image_sizes=sizes, fit=fit, check=check)
-    if e.get("tabletop"):
-        result["tabletop"] = move(e["tabletop"])
-        fit_tabletop(result["tabletop"], sizes)
-    (out / f"{a.seq}_cam15_cam16_epipolar.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf8")
-    print("pilot epipolar kontrol hataları (px):", np.round(errors.max(axis=1), 1))
+        config.seq_config(a.seq, "tables").write_text(tables.read_text(encoding="utf-8"), encoding="utf-8")
     return info
 
 

@@ -6,7 +6,7 @@ hesaplanır: dik iki kaçış noktası için f^2 = -(v1 - c)·(v2 - c). Doğru k
 çiftine yakın olmalıdır. Seçilen k'da kamera başına dönme başlangıcı (R) yazılır; X/Y eksen sırası ve işareti
 bundle_calib.py'de landmark'larla çözülür.
 
-Çıktı: configs/<seq>_lens_vp.json ve outputs/calibration/vp_camXX.jpg."""
+Çıktı: configs/<mekân>/<seq>/lens_vp.json ve outputs/calibration/vp_camXX.jpg."""
 import argparse
 import json
 import sys
@@ -170,7 +170,8 @@ def main():
     fs = np.array(list(best["f"].values()))
     gate = {"f_spread_ok": bool(np.nanmax(np.abs(fs / np.nanmedian(fs) - 1)) <= .05),
             "orthogonality_ok": bool(angles and max(angles.values()) <= 2.0)}
-    out = config.ROOT / "configs" / f"{a.seq}_lens_vp.json"
+    out = config.seq_config(a.seq, "lens_vp")
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({"sequence": a.seq, "image_size": list(size), "k0": a.k0,
                                "selected": {"k": best["k"], "f": f, **gate},
                                "cameras": cameras,

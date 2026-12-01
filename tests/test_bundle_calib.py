@@ -1,6 +1,4 @@
-import json
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -8,8 +6,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from camera_model import Camera, plan_entry, rotation_from_directions
-from floor_plan import load_plan
+from camera_model import Camera, rotation_from_directions
 
 sys.path.insert(0, str(ROOT / "tools"))
 import bundle_calib
@@ -57,17 +54,6 @@ class CameraModelTests(unittest.TestCase):
         R = rotation_from_directions([s * d for s, d in zip(signs, dirs)])
         np.testing.assert_allclose(R, cam.R, atol=1e-9)
 
-    def test_plan_entry_loads_with_floor_plan(self):
-        cams = scene()
-        data = {"sequence": "E_s01", "units": "m",
-                "cameras": {str(c): plan_entry(cam, (-1, -1), (9, 7)) for c, cam in cams.items()}}
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "plan.json"
-            path.write_text(json.dumps(data), encoding="utf-8")
-            plan = load_plan(path, {c: list(SIZE) for c in cams})
-        for c, cam in cams.items():
-            X = np.float64([[3.5, 2.5, 0], [4.0, 3.0, 0]])
-            np.testing.assert_allclose(plan[c].to_plan(cam.project(X)), X[:, :2], atol=2e-3)
 
 
 def synthetic_landmarks(cams, noise=1.0, seed=0):
@@ -153,10 +139,6 @@ class ValidationTests(unittest.TestCase):
         point = {"obs": {str(c): cam.project(np.float64([[3.5, 2.8, .74]]))[0].tolist() for c, cam in cams.items()}}
         errors = [e for e, _ in validate_calib.transfer_errors(cams, point, .74, SIZE)]
         self.assertLess(max(errors), 1e-6)
-        F = validate_calib.fundamental(cams[15], cams[13])
-        X = np.float64([[3.0, 2.0, 1.1]])
-        u, v = (np.append(cams[c].project(X, raw=False)[0], 1) for c in (15, 13))
-        self.assertLess(abs(v @ F @ u) / np.linalg.norm((F @ u)[:2]), 1e-6)
 
 
 def cv2_rotation(rvec):

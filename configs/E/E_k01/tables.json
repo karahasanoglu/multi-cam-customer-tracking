@@ -1,0 +1,17 @@
+{
+ "note": "Kamera başına masa numarası -> ortak masa numarası. Masalar table_corners.json dosyasından çizildiği için numaralar her kamerada ortaktır.",
+ "15": {
+  "1": 1,
+  "2": 2,
+  "3": 3,
+  "4": 4,
+  "5": 5
+ },
+ "16": {
+  "1": 1,
+  "2": 2,
+  "3": 3,
+  "4": 4,
+  "5": 5
+ }
+}

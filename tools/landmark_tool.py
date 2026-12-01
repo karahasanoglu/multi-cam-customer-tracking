@@ -15,7 +15,7 @@ Tuşlar
   b             arka plan / kare değiştir      - =  önceki / sonraki kare
   q / Esc       çık (her değişiklik anında kaydedilir)
 
-Kalibrasyon dosyası (configs/<seq>_cameras.json, bundle_calib.py çıktısı) varsa çözülmüş landmark'ların izdüşümü
+Kalibrasyon dosyası (configs/<mekân>/<seq>/cameras.json, bundle_calib.py çıktısı) varsa çözülmüş landmark'ların izdüşümü
 kırmızı artı ve hata (px) olarak çizilir."""
 import argparse
 import json
@@ -52,6 +52,7 @@ def load(path, seq, size):
 
 
 def save(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
     tmp.replace(path)
@@ -64,9 +65,9 @@ def items(data):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--seq", default="E_s01")
-    p.add_argument("--out", type=Path, help="varsayılan configs/<seq>_landmarks.json")
+    p.add_argument("--out", type=Path, help="varsayılan configs/<mekân>/<seq>/landmarks.json")
     a = p.parse_args()
-    out = a.out or config.ROOT / "configs" / f"{a.seq}_landmarks.json"
+    out = a.out or config.seq_config(a.seq, "landmarks")
     backgrounds = {c: cv2.imread(str(config.OUT_DIR / "calibration" / f"{a.seq}_cam{c:02d}_bg.png")) for c in CAMS}
     if any(v is None for v in backgrounds.values()):
         raise SystemExit("Arka plan yok. Önce: python tools/calib_assist.py background --seq "
@@ -75,7 +76,7 @@ def main():
     size = backgrounds[CAMS[0]].shape[1::-1]
     data = load(out, a.seq, size)
     solution = {}
-    solved_path = config.ROOT / "configs" / f"{a.seq}_cameras.json"
+    solved_path = config.seq_config(a.seq, "cameras")
     if solved_path.exists():
         cameras = load_cameras(solved_path)
         landmarks = json.loads(solved_path.read_text(encoding="utf-8")).get("landmarks", {})

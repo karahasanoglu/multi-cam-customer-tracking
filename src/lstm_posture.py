@@ -1,3 +1,4 @@
+"""Sitting / standing per local track: the posture LSTM on the track's last WINDOW frames, then hysteresis."""
 import sys
 from collections import defaultdict, deque
 
@@ -17,56 +18,20 @@ def pose_features(boxes, kpts, height):
     return features(np.asarray(boxes) * scale, points, np.ones(len(boxes), bool))
 
 
-class FramePosture:
+class TrackPosture:
     def __init__(self, device):
         self.device = "cuda" if device == 0 else "cpu"
         self.model = load_model(config.POSTURE_LSTM_MODEL, self.device)
         self.smoothers = defaultdict(Hysteresis)
         self.last = {}
+        self.history = defaultdict(lambda: deque(maxlen=WINDOW + 1))
 
     def remap(self, merges, expired):
+        """The local tracker joined track old into new, or dropped tracks: their history and smoothing follow."""
         for old, new in merges.items():
             if self.last.get(old, -1) > self.last.get(new, -1):
                 self.last[new] = self.last[old]
                 self.smoothers[new] = self.smoothers[old]
-        for tid in set(merges) | expired:
-            self.smoothers.pop(tid, None)
-            self.last.pop(tid, None)
-
-    def predict(self, windows):
-        x = torch.from_numpy(np.stack(windows)).to(self.device)
-        idx, conf = self.model.predict_last(x)
-        return idx.cpu().numpy(), conf.cpu().numpy()
-
-    def classify(self, boxes, kpts, height):
-        if not len(boxes):
-            return np.empty(0, int), np.empty(0, np.float32)
-        return self.predict([pose_features(b[None], k[None], height) for b, k in zip(boxes, kpts)])
-
-    def smooth(self, frame, ids, indices, confidence, standing):
-        decisions = []
-        for tid, i, conf, force in zip(ids, indices, confidence, standing):
-            missing = frame - self.last.get(tid, frame - 1) - 1
-            if missing >= WINDOW:
-                self.smoothers.pop(tid, None)
-            elif missing:
-                self.smoothers[tid].run = 0
-            raw = LABELS[i]
-            override = bool(force and raw != "Standing")
-            final = self.smoothers[tid]("Standing" if override else raw, 1.0 if override else conf)
-            decisions.append((raw, float(conf), override, final))
-            self.last[tid] = frame
-        return decisions
-
-
-class TrackPosture(FramePosture):
-    def __init__(self, device):
-        super().__init__(device)
-        self.history = defaultdict(lambda: deque(maxlen=WINDOW + 1))
-
-    def remap(self, merges, expired):
-        super().remap(merges, expired)
-        for old, new in merges.items():
             history = self.history[new]
             joined = sorted([*history, *self.history.pop(old, ())], key=lambda obs: obs[0])
             history.clear()
@@ -74,10 +39,19 @@ class TrackPosture(FramePosture):
                 if history and obs[0] - history[-1][0] > WINDOW:
                     history.clear()
                 history.append(obs)
+        for tid in set(merges) | expired:
+            self.smoothers.pop(tid, None)
+            self.last.pop(tid, None)
         for tid in expired:
             self.history.pop(tid, None)
 
+    def predict(self, windows):
+        x = torch.from_numpy(np.stack(windows)).to(self.device)
+        idx, conf = self.model.predict_last(x)
+        return idx.cpu().numpy(), conf.cpu().numpy()
+
     def classify_tracks(self, frame, ids, boxes, kpts, height):
+        """(label indices, confidences) for this frame's boxes from each track's recent history."""
         groups = defaultdict(list)
         for i, (tid, box, kp) in enumerate(zip(ids, boxes, kpts)):
             history = self.history[tid]
@@ -97,3 +71,20 @@ class TrackPosture(FramePosture):
             positions, windows = zip(*group)
             indices[list(positions)], confidence[list(positions)] = self.predict(windows)
         return indices, confidence
+
+    def smooth(self, frame, ids, indices, confidence, standing):
+        """Hysteresis per track; standing (e.g. at the counter with hidden legs) overrides the model.
+        Returns (raw label, confidence, overridden, final label) per box."""
+        decisions = []
+        for tid, i, conf, force in zip(ids, indices, confidence, standing):
+            missing = frame - self.last.get(tid, frame - 1) - 1
+            if missing >= WINDOW:
+                self.smoothers.pop(tid, None)
+            elif missing:
+                self.smoothers[tid].run = 0
+            raw = LABELS[i]
+            override = bool(force and raw != "Standing")
+            final = self.smoothers[tid]("Standing" if override else raw, 1.0 if override else conf)
+            decisions.append((raw, float(conf), override, final))
+            self.last[tid] = frame
+        return decisions

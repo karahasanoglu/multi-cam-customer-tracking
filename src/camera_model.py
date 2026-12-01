@@ -2,8 +2,7 @@
 
 World coordinates are metres on the floor plan, Z up, floor at Z = 0. A world point X maps to corrected (undistorted)
 pixels by K R (X - C); lens.distort_points maps those to raw pixels. The principal point is the image centre, which is
-also the centre of the lens model. plan_entry writes a camera in the configs/<seq>_plan.json format read by
-floor_plan.load_plan."""
+also the centre of the lens model."""
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -64,27 +63,8 @@ def rotation_from_directions(directions):
     return R
 
 
-def plan_entry(camera, lo, hi, step=0.5, max_points=40, margin=30):
-    """Floor grid points inside the camera image as load_plan fit/check pairs [[corrected px, plan metres], ...]."""
-    xs, ys = np.meshgrid(np.arange(lo[0], hi[0] + 1e-9, step), np.arange(lo[1], hi[1] + 1e-9, step))
-    pts = np.column_stack([xs.ravel(), ys.ravel(), np.zeros(xs.size)])
-    pts = pts[camera.depth(pts) > .5]
-    w, h = camera.size
-    inside = lambda p: (p[:, 0] > margin) & (p[:, 0] < w - margin) & (p[:, 1] > margin) & (p[:, 1] < h - margin)
-    corrected = camera.project(pts, raw=False)
-    keep = inside(corrected)
-    pts, corrected = pts[keep], corrected[keep]
-    keep = inside(distort_points(corrected, camera.k, camera.size))
-    pts, corrected = pts[keep], corrected[keep]
-    if len(pts) < 5:
-        raise ValueError("Camera sees fewer than five floor grid points")
-    order = np.linspace(0, len(pts) - 1, min(len(pts), max_points)).round().astype(int)
-    pairs = [[[round(float(v), 2) for v in corrected[i]], [round(float(v), 4) for v in pts[i, :2]]] for i in order]
-    return {"k": float(camera.k), "image_size": list(camera.size), "source": "bundle",
-            "fit": pairs[::2], "check": pairs[1::2]}
-
-
 def save_cameras(path, sequence, cameras, **extra):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
     data = {"sequence": sequence, "units": "m", **extra,
             "cameras": {str(c): cam.to_dict() for c, cam in sorted(cameras.items())}}
     Path(path).write_text(json.dumps(data, indent=1), encoding="utf-8")

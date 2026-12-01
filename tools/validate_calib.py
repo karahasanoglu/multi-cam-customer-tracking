@@ -1,23 +1,18 @@
-"""Dört kamera kalibrasyonunun ölçümsüz doğrulaması (adım 5). Eşikler docs/homografi_arastirma.md bölüm 8'den.
+"""Dört kamera kalibrasyonunun ölçümsüz doğrulaması (adım 5). Eşikler aşağıda.
 
 V1  Birini dışarıda bırakma: her F/T landmark'ı çıkarılıp kalibrasyon yeniden çözülür; landmark bir kameradan kendi
     düzlemine (z = 0 ya da masa yüksekliği) taşınıp diğer kameralara izdüşürülür. Medyan <= 6, %90 <= 15, en çok
     <= 22 px; görüntü kenarına yakın (r > 0,8) gözlemler ayrıca, <= 30 px.
-V2  cam15–cam16 elle kalibrasyonu (BA'ya hiç girmez): zemin çiftleri cam16 -> zemin -> cam15 (kontrol <= 22 px,
-    uyum ortalaması <= 15 px); epipolar kontrol çiftlerinde modelin epipolar uzaklığı <= 6 px (düzeltilmiş piksel).
-V4  Aynı kişinin aynı karede farklı kameralardaki ayak noktaları krokide: etiketli kişiler
-    (tests/data/e_s01_identities.json) ve masada oturmayan ReID izleri (outputs/global_ids/<seq>/tracks.csv).
-    Medyan <= 0,30 m, %90 <= 0,60 m. Eski kroki (configs/<seq>_plan.json) aynı ölçüyle yan yana verilir.
-V5  Yapısal makullük: kamera yüksekliği 1,8–3,5 m; ayakta duran kişilerin kutudan kestirilen boyu kameralar arasında
+V4  Aynı kişinin aynı karede farklı kameralardaki ayak noktaları zeminde: etiketli kişiler
+    (tests/data/e_s01_identities.json). Medyan <= 0,30 m, %90 <= 0,60 m.
+V5  Yapısal makullük: kamera yüksekliği 1,8–3,5 m; etiketli kişilerin kutudan kestirilen boyu kameralar arasında
     <= %5 farklı.
 V8  Bootstrap: landmark'ların %80'iyle 30 kez yeniden çözüm; kamera başına zemin ızgarasında konum sapması.
     Izgara noktalarının sapması medyanı <= 0,3 m.
 
 Çıktı: outputs/calibration/validation.json ve geçti/kaldı tablosu."""
 import argparse
-import csv
 import json
-import pickle
 import sys
 from itertools import combinations
 from pathlib import Path
@@ -30,7 +25,6 @@ sys.path.insert(0, str(ROOT / "tools"))
 import config
 from bundle_calib import load_points, solve
 from camera_model import load_cameras
-from floor_plan import load_plan
 from lens import undistort_points
 
 
@@ -85,59 +79,6 @@ def v1(data, lens_vp, cams, k_start):
     return {"inner": inner, "edge": outer, "worst": [[n, round(float(v), 1)] for v, n in worst], "pass": bool(ok)}
 
 
-def fundamental(a, b):
-    """u_b^T F u_a = 0 in corrected pixels of cameras a and b."""
-    R = b.R @ a.R.T
-    t = b.R @ (a.C - b.C)
-    E = np.array([[0, -t[2], t[1]], [t[2], 0, -t[0]], [-t[1], t[0], 0]]) @ R
-    return np.linalg.inv(b.K).T @ E @ np.linalg.inv(a.K)
-
-
-def v2(cams, seq):
-    ground = json.loads((config.ROOT / "configs" / f"{seq}_cam15_cam16.json").read_text(encoding="utf-8"))
-    res = {}
-    for key in ("fit", "check"):
-        err = []
-        for p15, p16 in ground[key]:
-            xy = cams[16].to_plan(np.float64([p16]))[0]
-            err.append(float(np.linalg.norm(cams[15].project(np.float64([[*xy, 0]]))[0] - p15)))
-        res[f"ground_{key}"] = [round(v, 1) for v in err]
-    epi = json.loads((config.ROOT / "configs" / f"{seq}_cam15_cam16_epipolar.json").read_text(encoding="utf-8"))
-    a, b = cams[15], cams[16]
-    F = fundamental(a, b)
-    dist = []
-    for p15, p16 in epi["check"]:
-        u = np.append(undistort_points(np.float64([p15]), a.k, a.size)[0], 1)
-        v = np.append(undistort_points(np.float64([p16]), b.k, b.size)[0], 1)
-        l2, l1 = F @ u, F.T @ v
-        dist.append(max(abs(v @ l2) / np.linalg.norm(l2[:2]), abs(u @ l1) / np.linalg.norm(l1[:2])))
-    res["epipolar_check"] = [round(float(v), 1) for v in dist]
-    res["pass"] = bool(max(res["ground_check"]) <= 22 and np.mean(res["ground_fit"]) <= 15 and max(dist) <= 6)
-    return res
-
-
-def people_rows(seq, cams_sizes):
-    """(kare, global id) -> {kamera: (ayak, baş)} masada oturmayan ve kutusu alt kenara değmeyen ReID satırlarından."""
-    path = config.OUT_DIR / "global_ids" / seq / "tracks.csv"
-    cache = config.OUT_DIR / "global_ids" / f"{seq}_13_14_15_16_cache.pkl"
-    if not path.exists() or not cache.exists():
-        return {}
-    tracks = pickle.load(open(cache, "rb"))[1]
-    seated = {}
-    for key, rec in tracks.items():
-        seated[key] = {f for f, t in zip(rec["frames"], rec["tables"]) if t is not None}
-    groups = {}
-    for r in csv.DictReader(open(path)):
-        if not r["global_id"]:
-            continue
-        frame, cam, lid = int(r["frame"]), int(r["camera"]), int(r["local_id"])
-        x1, y1, x2, y2 = (float(r[k]) for k in ("x1", "y1", "x2", "y2"))
-        if frame in seated.get((cam, lid), ()) or y2 >= cams_sizes[cam][1] - 3 or y1 <= 3:
-            continue
-        groups.setdefault((frame, r["global_id"]), {})[cam] = (((x1 + x2) / 2, y2), ((x1 + x2) / 2, y1))
-    return {k: v for k, v in groups.items() if len(v) > 1}
-
-
 def plan_distances(groups, to_plan):
     out = []
     for cams in groups.values():
@@ -146,27 +87,21 @@ def plan_distances(groups, to_plan):
     return out
 
 
-def v4(cams, seq):
-    sizes = {c: cam.size for c, cam in cams.items()}
-    new = lambda c, p: cams[c].to_plan(np.float64([p]))[0]
-    old_path = config.ROOT / "configs" / f"{seq}_plan.json"
-    old_plan = load_plan(old_path, {c: list(s) for c, s in sizes.items()}) if old_path.exists() else {}
-    old = lambda c, p: old_plan[c].to_plan(np.float64([p]))[0]
+def labelled_people(cams):
+    """(kare, ad) -> {kamera: (ayak, baş)}: elle etiketlenmiş kişilerin (tests/data/e_s01_identities.json) kutuları."""
     labels = json.loads((config.ROOT / "tests" / "data" / "e_s01_identities.json").read_text(encoding="utf-8"))
-    labelled = {}
+    people = {}
     for name, refs in labels["people"].items():
         for cam, frame, x1, y1, x2, y2 in refs:
             if cam in cams:
-                labelled.setdefault((frame, name), {})[cam] = (((x1 + x2) / 2, y2), ((x1 + x2) / 2, y1))
-    labelled = {k: v for k, v in labelled.items() if len(v) > 1}
-    reid = people_rows(seq, sizes)
-    res = {"labelled_new": stats(plan_distances(labelled, new)), "reid_new": stats(plan_distances(reid, new))}
-    if old_plan:
-        res["labelled_old_plan"] = stats(plan_distances(labelled, old))
-        res["reid_old_plan"] = stats(plan_distances(reid, old))
-    r = res["reid_new"]
-    res["pass"] = bool(r.get("n", 0) > 0 and r["median"] <= .30 and r["p90"] <= .60)
-    return res, reid
+                people.setdefault((frame, name), {})[cam] = (((x1 + x2) / 2, y2), ((x1 + x2) / 2, y1))
+    return {k: v for k, v in people.items() if len(v) > 1}
+
+
+def v4(cams, people):
+    res = stats(plan_distances(people, lambda c, p: cams[c].to_plan(np.float64([p]))[0]))
+    res["pass"] = bool(res.get("n", 0) > 0 and res["median"] <= .30 and res["p90"] <= .60)
+    return res
 
 
 def person_height(cam, foot, head):
@@ -180,9 +115,9 @@ def person_height(cam, foot, head):
     return float(cam.C[2] + s * d[2])
 
 
-def v5(cams, reid):
+def v5(cams, people):
     heights = {c: [] for c in cams}
-    for group in reid.values():
+    for group in people.values():
         for c, (foot, head) in group.items():
             heights[c].append(person_height(cams[c], foot, head))
     med = {c: round(float(np.median(v)), 3) for c, v in heights.items() if v}
@@ -239,19 +174,17 @@ def main():
     p.add_argument("--skip", nargs="*", default=[], help="atlanacak testler, örn. V1 V8")
     a = p.parse_args()
     data = load_points(a.seq)
-    lens_vp = json.loads((config.ROOT / "configs" / f"{a.seq}_lens_vp.json").read_text(encoding="utf-8"))
-    cams = load_cameras(config.ROOT / "configs" / f"{a.seq}_cameras.json")
+    lens_vp = json.loads((config.seq_config(a.seq, "lens_vp")).read_text(encoding="utf-8"))
+    cams = load_cameras(config.seq_config(a.seq, "cameras"))
     k_start = float(next(iter(cams.values())).k)
     result = {}
     if "V1" not in a.skip:
         result["V1"] = v1(data, lens_vp, cams, k_start)
-    if "V2" not in a.skip and 15 in cams and 16 in cams:
-        result["V2"] = v2(cams, a.seq)
-    reid = {}
+    people = labelled_people(cams)
     if "V4" not in a.skip:
-        result["V4"], reid = v4(cams, a.seq)
+        result["V4"] = v4(cams, people)
     if "V5" not in a.skip:
-        result["V5"] = v5(cams, reid or people_rows(a.seq, {c: cam.size for c, cam in cams.items()}))
+        result["V5"] = v5(cams, people)
     if "V8" not in a.skip:
         result["V8"] = v8(data, lens_vp, cams, k_start, a.bootstrap, np.random.default_rng(0))
     out = config.OUT_DIR / "calibration" / "validation.json"

@@ -9,6 +9,14 @@ REID_MODEL = ROOT / "models" / "osnet_x1_0_cafe.pt"
 POSTURE_LSTM_MODEL = ROOT / "posture_lstm" / "runs" / "lstm_32-16-2" / "best.pt"
 DEEPOCSORT = ROOT / "configs" / "deepocsort.yaml"
 
+
+def seq_config(seq, name):
+    """configs/<mekân>/<sekans>/<name>.json. Sekans bir mekân klasöründe varsa o; yoksa mekân, sekans adının ilk
+    parçasıdır (E_k01 -> E)."""
+    found = sorted((ROOT / "configs").glob(f"*/{seq}"))
+    folder = found[0] if found else ROOT / "configs" / seq.split("_")[0] / seq
+    return folder / f"{name}.json"
+
 FPS = 29.97 / 6
 IMGSZ = 640
 POSE_CONF = 0.1
