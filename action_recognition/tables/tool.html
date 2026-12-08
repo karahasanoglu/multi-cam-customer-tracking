@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Masa çizimi</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.4 system-ui, sans-serif; display: flex; height: 100vh; background: #1e1f22; color: #ddd; }
+  #side { width: 230px; overflow-y: auto; border-right: 1px solid #333; padding: 8px; flex: none; }
+  #side .seg { padding: 4px 6px; border-radius: 4px; cursor: pointer; display: flex; justify-content: space-between; }
+  #side .seg:hover { background: #2b2d31; }
+  #side .seg.cur { background: #3b5bdb; color: #fff; }
+  #side .seg.done .name::before { content: "✓ "; color: #69db7c; }
+  #side .cam { margin-top: 8px; font-weight: 600; color: #aaa; }
+  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #bar { padding: 6px 10px; border-bottom: 1px solid #333; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #bar button { background: #2b2d31; color: #ddd; border: 1px solid #444; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+  #bar button:hover { background: #383a40; }
+  #wrap { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  canvas { cursor: crosshair; max-width: 100%; max-height: 100%; }
+  #help { padding: 4px 10px; color: #888; border-top: 1px solid #333; }
+  #status { margin-left: auto; color: #888; }
+  #status.dirty { color: #ffa94d; }
+</style>
+</head>
+<body>
+<div id="side"></div>
+<div id="main">
+  <div id="bar">
+    <b id="title"></b>
+    <button id="prev">◀ Önceki (P)</button>
+    <button id="next">Sonraki (N) ▶</button>
+    <span>Görüntü:</span>
+    <input id="frame" type="range" min="0" value="0" style="width:220px">
+    <span id="frameLabel"></span>
+    <button id="kind">Katman: Masa (K)</button>
+    <button id="move">Seçiliyi sonraki katmana taşı (M)</button>
+    <button id="copy">Önceki dönemden kopyala</button>
+    <label><input id="done" type="checkbox"> tamam (D)</label>
+    <button id="save">Kaydet (S)</button>
+    <span id="status"></span>
+  </div>
+  <div id="wrap"><canvas id="cv"></canvas></div>
+  <div id="help">
+    K: masa / kasa / kuyruk katmanı (kasa turuncu kesikli K1.., kuyruk mavi kesikli Q1..) · M: seçili poligonu sonraki katmana taşı · Tık: köşe ekle · Enter / çift tık / ilk köşeye tık: poligonu kapat · Esc: çizimi iptal · poligona tık: seç ·
+    Del: seçileni sil · köşeyi sürükle: taşı · köşeye sağ tık: köşeyi sil · ←/→: görüntü (0 = medyan arka plan) ·
+    dönem değişince otomatik kaydedilir
+  </div>
+</div>
+<script>
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+let meta, ann = {}, cur = 0, img = new Image(), draft = [], selected = -1, drag = null, dirty = false;
+const R = 7;
+
+const seg = () => meta.segments[cur];
+const entry = () => (ann[seg().id] ??= { tables: [], counter: [], queue_zone: [], done: false });
+// düzenlenen katman: "tables" (masa), "counter" (kasa / sipariş tezgâhı) ya da "queue_zone" (kuyruk bölgesi)
+const KINDS = ["tables", "counter", "queue_zone"];
+const STYLE = {
+  tables: { name: "Masa", fill: "rgba(64,192,87,.25)", stroke: "#40c057", dash: [], tag: i => String(i + 1) },
+  counter: { name: "Kasa", fill: "rgba(255,146,43,.25)", stroke: "#ff922b", dash: [10, 6], tag: i => "K" + (i + 1) },
+  queue_zone: { name: "Kuyruk", fill: "rgba(77,171,247,.25)", stroke: "#4dabf7", dash: [4, 4], tag: i => "Q" + (i + 1) },
+};
+let kind = "tables";
+const nextKind = () => KINDS[(KINDS.indexOf(kind) + 1) % KINDS.length];
+const layer = () => (entry()[kind] ??= []);
+
+function setDirty(v) {
+  dirty = v;
+  const s = document.getElementById("status");
+  s.textContent = v ? "kaydedilmedi" : "kaydedildi";
+  s.className = v ? "dirty" : "";
+}
+
+async function save() {
+  const r = await fetch("/api/save", { method: "POST", body: JSON.stringify(ann) });
+  if (r.ok) setDirty(false); else alert("Kaydetme hatası");
+}
+
+function sideList() {
+  const side = document.getElementById("side");
+  side.innerHTML = "";
+  let lastCam = null;
+  meta.segments.forEach((s, i) => {
+    if (s.cam !== lastCam) {
+      const h = document.createElement("div");
+      h.className = "cam"; h.textContent = `cam${String(s.cam).padStart(2, "0")}`;
+      side.appendChild(h); lastCam = s.cam;
+    }
+    const a = ann[s.id], d = document.createElement("div");
+    d.className = "seg" + (i === cur ? " cur" : "") + (a?.done ? " done" : "");
+    d.innerHTML = `<span class="name">${s.id.split("_")[1]} · klip ${s.clips[0]}–${s.clips.at(-1)}</span>` +
+                  `<span>${a?.tables.length ?? 0}${a?.counter?.length ? " · K" + a.counter.length : ""}` +
+                  `${a?.queue_zone?.length ? " · Q" + a.queue_zone.length : ""}</span>`;
+    d.onclick = () => go(i);
+    side.appendChild(d);
+  });
+  side.querySelector(".cur")?.scrollIntoView({ block: "nearest" });
+}
+
+function frameSrc(k) {
+  const s = seg(), cam = String(s.cam).padStart(2, "0");
+  return k === 0 ? `/frames/${s.id}_bg.jpg` : `/frames/cam${cam}_clip${s.clips[k - 1]}.jpg`;
+}
+
+function showFrame(k) {
+  const f = document.getElementById("frame");
+  f.value = k;
+  document.getElementById("frameLabel").textContent = k === 0 ? "medyan arka plan" : `klip ${seg().clips[k - 1]}`;
+  img.src = frameSrc(k);
+}
+
+async function go(i) {
+  if (dirty) await save();
+  cur = Math.max(0, Math.min(meta.segments.length - 1, i));
+  draft = []; selected = -1;
+  const s = seg();
+  document.getElementById("title").textContent = `${s.id} (${s.clips.length} klip)`;
+  document.getElementById("frame").max = s.clips.length;
+  document.getElementById("done").checked = !!ann[s.id]?.done;
+  showFrame(0);
+  sideList();
+}
+
+const toPx = ([x, y]) => [x * cv.width, y * cv.height];
+
+function draw() {
+  ctx.drawImage(img, 0, 0, cv.width, cv.height);
+  for (const k of [...KINDS.filter(x => x !== kind), kind]) (entry()[k] ?? []).forEach((poly, i) => {
+    const pts = poly.map(toPx), sel = k === kind && i === selected, st = STYLE[k], dim = k !== kind;
+    ctx.globalAlpha = dim ? 0.45 : 1;
+    ctx.beginPath(); pts.forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath();
+    ctx.fillStyle = sel ? "rgba(255,212,59,.35)" : st.fill; ctx.fill();
+    ctx.lineWidth = 2; ctx.setLineDash(st.dash); ctx.strokeStyle = sel ? "#ffd43b" : st.stroke;
+    ctx.stroke(); ctx.setLineDash([]);
+    pts.forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fillStyle = "#fff"; ctx.fill(); });
+    const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+    ctx.font = "bold 18px system-ui"; ctx.fillStyle = "#000"; ctx.fillText(st.tag(i), cx - 5, cy + 7);
+    ctx.fillStyle = "#fff"; ctx.fillText(st.tag(i), cx - 6, cy + 6);
+    ctx.globalAlpha = 1;
+  });
+  if (draft.length) {
+    const pts = draft.map(toPx);
+    ctx.beginPath(); pts.forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.strokeStyle = "#ff6b6b"; ctx.lineWidth = 2; ctx.stroke();
+    pts.forEach(([x, y], k) => { ctx.beginPath(); ctx.arc(x, y, k ? 4 : R, 0, 7); ctx.fillStyle = "#ff6b6b"; ctx.fill(); });
+  }
+}
+
+img.onload = () => { cv.width = img.naturalWidth; cv.height = img.naturalHeight; draw(); };
+
+function pos(e) {
+  const r = cv.getBoundingClientRect();
+  return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+}
+const scale = () => cv.width / cv.getBoundingClientRect().width;
+
+function vertexAt(p) {
+  const tables = layer(), lim = R * scale();
+  for (let i = tables.length - 1; i >= 0; i--)
+    for (let k = 0; k < tables[i].length; k++) {
+      const [x, y] = toPx(tables[i][k]), [px, py] = toPx(p);
+      if (Math.hypot(x - px, y - py) <= lim) return [i, k];
+    }
+  return null;
+}
+
+function inside(p, poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > p[1]) !== (yj > p[1]) && p[0] < (xj - xi) * (p[1] - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+
+function closeDraft() {
+  if (draft.length >= 3) { layer().push(draft); selected = layer().length - 1; setDirty(true); sideList(); }
+  draft = []; draw();
+}
+
+cv.addEventListener("mousedown", e => {
+  if (e.button !== 0) return;
+  const p = pos(e);
+  if (!draft.length) {
+    const v = vertexAt(p);
+    if (v) { drag = v; selected = v[0]; draw(); return; }
+    const hit = layer().map((poly, i) => inside(p, poly) ? i : -1).filter(i => i >= 0).at(-1);
+    if (hit !== undefined && !e.shiftKey) { selected = hit; draw(); return; }
+  } else {
+    const [fx, fy] = toPx(draft[0]), [px, py] = toPx(p);
+    if (draft.length >= 3 && Math.hypot(fx - px, fy - py) <= R * scale()) return closeDraft();
+  }
+  selected = -1; draft.push(p); draw();
+});
+cv.addEventListener("mousemove", e => {
+  if (!drag) return;
+  layer()[drag[0]][drag[1]] = pos(e); setDirty(true); draw();
+});
+window.addEventListener("mouseup", () => { drag = null; });
+cv.addEventListener("dblclick", e => { e.preventDefault(); draft.pop(); closeDraft(); });
+cv.addEventListener("contextmenu", e => {
+  e.preventDefault();
+  const v = vertexAt(pos(e));
+  if (!v) return;
+  const poly = layer()[v[0]];
+  if (poly.length > 3) poly.splice(v[1], 1); else layer().splice(v[0], 1);
+  selected = -1; setDirty(true); sideList(); draw();
+});
+
+window.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" && e.target.type !== "checkbox" && e.target.type !== "range") return;
+  const f = document.getElementById("frame"), k = e.key.toLowerCase();
+  if (e.key === "Enter") closeDraft();
+  else if (e.key === "Escape") { draft = []; selected = -1; draw(); }
+  else if ((e.key === "Delete" || e.key === "Backspace") && selected >= 0) {
+    layer().splice(selected, 1); selected = -1; setDirty(true); sideList(); draw();
+  }
+  else if (e.key === "ArrowRight") { e.preventDefault(); showFrame(Math.min(+f.max, +f.value + 1)); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); showFrame(Math.max(0, +f.value - 1)); }
+  else if (k === "k") toggleKind();
+  else if (k === "m") moveSelected();
+  else if (k === "n") go(cur + 1);
+  else if (k === "p") go(cur - 1);
+  else if (k === "s") { e.preventDefault(); save(); }
+  else if (k === "d") { const c = document.getElementById("done"); c.checked = !c.checked; c.onchange(); }
+});
+
+function toggleKind() {
+  kind = nextKind(); draft = []; selected = -1;
+  document.getElementById("kind").textContent = `Katman: ${STYLE[kind].name} (K)`;
+  draw();
+}
+function moveSelected() {
+  if (selected < 0) return alert("Önce bir poligon seçin");
+  const other = nextKind();
+  (entry()[other] ??= []).push(layer().splice(selected, 1)[0]);
+  selected = -1; setDirty(true); sideList(); draw();
+}
+document.getElementById("move").onclick = moveSelected;
+document.getElementById("kind").onclick = toggleKind;
+document.getElementById("frame").oninput = e => showFrame(+e.target.value);
+document.getElementById("prev").onclick = () => go(cur - 1);
+document.getElementById("next").onclick = () => go(cur + 1);
+document.getElementById("save").onclick = save;
+document.getElementById("done").onchange = () => {
+  entry().done = document.getElementById("done").checked; setDirty(true); sideList();
+};
+document.getElementById("copy").onclick = () => {
+  const prev = meta.segments[cur - 1];
+  if (!prev || prev.cam !== seg().cam || !ann[prev.id]?.[kind]?.length) return alert("Aynı kamerada önceki dönemde bu katmanın çizimi yok");
+  if (layer().length && !confirm("Bu dönemdeki poligonların yerine kopyalansın mı?")) return;
+  entry()[kind] = structuredClone(ann[prev.id][kind]); selected = -1; setDirty(true); sideList(); draw();
+};
+window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+fetch("/api/state").then(r => r.json()).then(s => {
+  meta = s.meta; ann = s.annotations;
+  const firstOpen = meta.segments.findIndex(x => !ann[x.id]?.done);
+  go(firstOpen < 0 ? 0 : firstOpen); setDirty(false);
+});
+</script>
+</body>
+</html>

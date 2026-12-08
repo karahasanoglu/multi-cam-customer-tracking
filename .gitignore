@@ -21,3 +21,7 @@ __pycache__/
 *.tmp
 .superpowers/
 .claude/
+
+# Aktivite tanıma: üretilen veri ve modeller
+action_recognition/data/
+action_recognition/runs/
