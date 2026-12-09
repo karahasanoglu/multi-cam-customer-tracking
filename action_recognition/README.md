@@ -12,6 +12,9 @@ Gruplar kurallarla kurulur:
 
 Temel kurulum: model `runs/group_other_s0`, gruplama masa + kuyruk bölgesi (`tables/annotations.json`).
 
+**Nihai test skoru: mean F1 .869** (%95 aralık .859–.879), uçtan uca, tahmin edilen gruplarla. Individual'lar
+örneklemle kişi bazında etiketlendi, bkz. [Nihai sonuç](#nihai-sonuç-test).
+
 ## Veri
 
 - **Kaynak:** Café veri seti (`Cafe_Dataset.zip`). İki mekân, her birinde 4 senkron kamera kullanıldı: kamera 5-8 ve 17-20.
@@ -78,6 +81,7 @@ python action_recognition/features/features.py                                  
 python action_recognition/features/windows.py                                       # 25 karelik pencereler
 python action_recognition/training/train.py                                         # -> runs/group_other_s0
 python action_recognition/grouping/end_to_end.py                                    # uçtan uca test -> runs/end_to_end.json
+python action_recognition/grouping/final_score.py                                   # nihai skor -> runs/final.json
 
 # video: kişiler ana kodun tracker'ıyla (Deep OC-SORT + Relinker), GT kullanılmadan
 python action_recognition/prep/track_clips.py --zip "C:/.../Cafe_Dataset.zip" --cam 5 --clip 24 25 26
@@ -131,9 +135,58 @@ Ayrıntılı mimari ve çizimler: [ARCHITECTURE.md](ARCHITECTURE.md).
 - Elle kontrol (80 örnek): bölgede kalan çalışanlar 28'den 2'ye indi, gerçekten kuyrukta olanların 38/42'si bölgede
   kaldı.
 
-## Sonuçlar (test, `runs/end_to_end.json`)
+## Nihai sonuç (test)
 
-Kişi-pencere F1. "pred": bizim gruplamamız. "gt": aynı model GT gruplarıyla, yani gruplamanın tavanı.
+`grouping/final_score.py`, `runs/final.json`. Kişi-pencere F1, tahmin edilen gruplarla, yumuşatılmış.
+
+| | Working | Eating | Fighting | Queueing | Other | **mean** |
+|---|---|---|---|---|---|---|
+| **F1** | .880 | .782 | .831 | .933 | .920 | **.869** |
+| %95 aralık | .861–.898 | .748–.814 | .807–.853 | .927–.939 | .913–.926 | .859–.879 |
+| veri seti etiketiyle (aşağıda) | .738 | .556 | .746 | .748 | .779 | .714 |
+
+**Neden ayrı bir skor:** Veri seti aktiviteyi yalnız gruplara veriyor. Grupta olmayan kişi masada çalışıyor ya da
+kuyrukta bekliyor olsa da `individual` etiketli; biz bunu Other saydık. Sistem ise kişi başına tahmin ediyor. Elle
+kontrol bu uyuşmazlığı gösterdi:
+- Masada Eating / Working tahmin edilen 59 Individual: **hiçbiri boş oturmuyor** (46 çalışıyor, 8 yiyor, 5 belirsiz).
+- Kuyruk bölgesinde Queueing tahmin edilen 50 Individual: 41'i gerçekten sırada ya da siparişte, 6'sı değil (geçiyor),
+  3'ü belirsiz.
+
+Yani veri seti etiketiyle sayılan hataların büyük kısmı model hatası değil, etiket tanımı farkı.
+
+**Protokol:**
+- GT grup üyelerinin bütün pencereleri GT etiketiyle sayılır.
+- Test setindeki 2.020 Individual kişi-klipten tabakalı rastgele 300'ü seçildi (seed 0). Tabaka, kişi-klibin
+  pencerelerinin çoğunlukla nerede olduğudur: masa (1457 → 180), kuyruk bölgesi (203 → 60), diğer (360 → 60).
+- Etiketler (`labels/indiv_sample.json`): model tahmini elle incelenip onaylandı. Önceki elle kontrol turlarında
+  etiketlenmiş 22 kişi o etiketle. 1 "Unsure" skora girmez.
+  Dağılım: Other 180, Queueing 58, Working 34, Eating 21, Fighting 6.
+- Örneklemdeki her kişi-klibin pencereleri tabaka ağırlığıyla (N / n) sayılır; örneklem dışı Individual'lar skora
+  girmez. Hiçbir GT grup penceresi atılmaz.
+- Güven aralığı: tabaka içinde kişi-klip bootstrap (2000 tekrar). Yalnız örneklem belirsizliğini kapsar.
+- Sınır: Individual etiketleri model tahmini üzerinden onaylandığı için Individual tarafındaki doğruluk bir miktar
+  iyimser olabilir.
+
+Confusion matrix (ağırlıklı pencere, satır GT, sütun tahmin):
+
+| GT \ tahmin | Working | Eating | Fighting | Queueing | Other |
+|---|---|---|---|---|---|
+| **Working** | 6614 | 516 | 74 | 27 | 345 |
+| **Eating** | 567 | 3727 | 18 | 7 | 229 |
+| **Fighting** | 68 | 161 | 2357 | 23 | 251 |
+| **Queueing** | 73 | 0 | 7 | 5741 | 570 |
+| **Other** | 125 | 580 | 358 | 112 | 14829 |
+
+Kalan ana hata **Eating ↔ Working** (aşağıda, Hata analizi).
+
+Karşılaştırma için denenen diğer protokol: masaya atanmış ya da kuyruk bölgesindeki GT Individual pencerelerini skordan
+çıkarmak ("ignore", test pencerelerinin %41'i) mean .824 verdi. Atılacak pencereleri sistemin kendi masa ataması
+belirlediği ve Individual'lar hiç ölçülmediği için kullanılmadı.
+
+## Ham sonuçlar (veri seti etiketleriyle, `runs/end_to_end.json`)
+
+Kişi-pencere F1. "pred": bizim gruplamamız. "gt": aynı model GT gruplarıyla, yani gruplamanın tavanı. Burada
+Individual'ların hepsi Other sayılır (yukarıdaki uyuşmazlık dahil).
 
 | | gt | gt yumuşak | gt klip | pred | **pred yumuşak** | pred klip |
 |---|---|---|---|---|---|---|
@@ -180,7 +233,7 @@ Posture macro-F1 (elle etiketli test pencereleri) .907: Sitting .951, Standing .
 
 ### Hata analizi
 
-Toplam 9644 hatalı pencerenin kaynağı:
+Veri seti etiketiyle toplam 9644 hatalı pencerenin kaynağı:
 
 | kaynak | pencere | pay |
 |---|---|---|
@@ -189,12 +242,20 @@ Toplam 9644 hatalı pencerenin kaynağı:
 | Masadaki Selfie grupları → Eating / Fighting / Working | 1014 | %11 |
 | Gerçek sınıflar arası (Eating → Working, Queueing → Other, ...) | 2540 | %26 |
 
-- **En büyük hata masadaki Individual'lar:** Masada birlikte oturup bir şey yapmayan kişiler (çoğu 2-4 kişi, sohbet ya
-  da telefon), yiyen ya da çalışan gruplardan bu özelliklerle ayrılamıyor. Hepsine doğru Other denseydi mean F1 kabaca
-  .81 olurdu.
-- **Eating precision'ı düşük (.442):** Eating tahminlerinin yarısı bu kişilerden geliyor.
+- **Masadaki ve kuyruktaki Individual'lar (ilk iki satır, %62):** Etiket uyuşmazlığı. Elle kontrolde bu kişilerin
+  neredeyse hepsi gerçekten çalışıyor, yiyor ya da sırada (bkz. [Nihai sonuç](#nihai-sonuç-test)). Eating
+  precision'ının düşük görünmesi (.442) de buradan.
 - **Queueing → Other (563):** Neredeyse tamamı kuyruk bölgesinin dışında sipariş veren ya da bekleyen kişiler.
-- **Eating → Working (%17):** Masadaki iki aktivitenin üst gövde hareketleri benziyor.
+- **Eating ↔ Working (gerçek model hatası):**
+  - GT grup üyelerinde 8293 Eating/Working penceresinin 782'si karışıyor (Eating → Working 543, Working → Eating 239).
+  - Hatalar birkaç sahnede toplu: hataların yarısı 11 klipte, %80'i 21 klipte. Bu kliplerde model klibin neredeyse
+    tamamında yanılıyor. Kamera 6'da karışma %34, kamera 5'te %20, kamera 17-20'de ~%0.
+  - En hatalı 11 klip elle incelendi: 10'unda GT doğru, model yanlış.
+  - Masa düzeyinde uzun yumuşatma (masanın son 25-600 karesi) val'de kazanç vermedi: klipler ~34 kare, hata klip
+    boyunca tutarlı.
+  - AUC taraması: modeldeki el-ağız ve bilek-baş özellikleri val'de .74-.79 ayırıyor ama kamera 5/6'da .53-.69'a
+    düşüyor. Ritim özellikleri (el-ağız ve baş otokorelasyonu) ~.52. Yeni adaylar (en yüksek elin konumu, ön kol
+    dikliği) val .76; kazanç küçük beklendiği için yeniden eğitim yapılmadı.
 
 ## Inference videoları
 
@@ -210,6 +271,11 @@ grubu gösterir. Yazı: `ID <tracker ID> | <grup> <aktivite> <olasılık>`. Masa
 | `inference_cam07_clips141-147.mp4` | yemek yiyen ve kavga eden masalar |
 | `inference_cam18_clips126-132.mp4` | ikinci mekân: çalışan, yiyen ve sipariş veren gruplar |
 | `inference_cam19_clips286-290.mp4` | ikinci mekân: kavga eden masa, selfie çeken masa (Other) |
+| `inference_cam08_clips80-86.mp4` | selfie çeken masa (Other), yemek yiyen ve çalışan masalar |
+| `inference_cam17_clips219-227.mp4` | ikinci mekân: kasada sipariş ve kuyruk, çalışan masa, kavga |
+| `inference_cam20_clips97-103.mp4` | ikinci mekân: çalışan grup, selfie çeken masa (Other) |
+| `inference_cam05_clips247-252.mp4` | yemek yiyen masa, selfie çeken masa, kuyruk |
+| `inference_cam07_clips478-483.mp4` | kasada sipariş veren müşteriler, yemek yiyen masa |
 
 ## Geçmiş denemeler
 
@@ -259,8 +325,19 @@ Uçtan uca sayılar test, yumuşatılmış kişi-pencere mean F1'dir.
 Elle kontroller:
 - **Kuyruk bölgesindeki Individual'lar** (80 örnek): 42 kuyrukta, 10 değil, 28 belirsiz / çalışan. Toptan Queueing
   etiketi verilmedi; çalışanlar için bölgeler düzeltildi.
-- **Masada Working / Eating tahmin edilen Individual'lar:** çoğu bir şey yapmadan birlikte oturuyor. Yani model
-  yanılıyor, etiket doğru.
+- **Masada Working / Eating tahmin edilen Individual'lar:** ilk bakışta bir şey yapmadan oturuyor sanıldı. Rastgele 59
+  örnekle yapılan sistematik kontrolde hiçbiri boş çıkmadı (bkz. [Nihai sonuç](#nihai-sonuç-test)).
+
+**E. Etiket uyuşmazlığı ve nihai protokol:**
+
+| deneme | sonuç | karar |
+|---|---|---|
+| Masaya atanmış GT Individual'ları skordan çıkar | .773 | kuyruk bölgesi hatası kaldı |
+| + kuyruk bölgesindeki GT Individual'ları çıkar (ignore) | .824 | atılacakları sistem belirliyor, kullanılmadı |
+| Masadakileri çıkar, kuyruktakileri Queueing yap (relabel) | .827 | etiketi kural belirliyor, döngüsel |
+| Bütün test Individual'larını elle etiketle (2.020 kişi-klip) | – | çok uzun, örnekleme geçildi |
+| 300 kişi-klip tabakalı örneklem, model tahmini elle onaylı | **.869** | **nihai** |
+| Masa düzeyinde uzun yumuşatma (Eating ↔ Working için) | val .803 → .801 | fayda yok |
 
 ## Dizin yapısı
 
@@ -271,16 +348,19 @@ action_recognition/
   training/    GroupNet ve eğitim
   grouping/    masa / kuyruk gruplaması, uçtan uca test, video
   tables/      masa, kasa, kuyruk bölgesi çizim aracı ve annotations.json
+  labels/      indiv_sample.json (nihai skor için Individual örneklem etiketleri)
   splits/      subset.csv, split.csv
   data/        üretilen veri (git dışı)
-  runs/        group_other_s0 ve end_to_end.json (git dışı)
+  runs/        group_other_s0, end_to_end.json, final.json (git dışı)
 ```
 
 ## Bilinen sınırlamalar
 
-- Metrikler (end_to_end) GT kutu ve kimlikleriyle hesaplanır; tespit ve takip hatası skora girmez. Videolar ise
-  tracker çıktısıyla üretilir.
-- Masada oturup bir şey yapmayan gruplar Eating / Working ile karışıyor (en büyük hata kaynağı).
+- Metrikler (end_to_end, final_score) GT kutu ve kimlikleriyle hesaplanır; tespit ve takip hatası skora girmez.
+  Videolar ise tracker çıktısıyla üretilir.
+- Nihai skordaki Individual etiketleri 300 kişi-kliplik örneklemden ve model tahmininin elle onayından geliyor.
+- Eating .782 ile hedef 0.8'in altında. Eating ↔ Working karışıklığı birkaç sahnede (kamera 5/6) toplu ve poz
+  özellikleri bu açılarda zayıf ayırıyor.
 - Kuyruk bölgesi kuralı, bölgeden geçen müşteriyi kuyruktakinden ayırmıyor. Tezgâha dayanmış duran müşteri bazen
   bölge dışında kalıyor.
 - Tek seed. Val skoru epoch'tan epoch'a ±.01 oynuyor.

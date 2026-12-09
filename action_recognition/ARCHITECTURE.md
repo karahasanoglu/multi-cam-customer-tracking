@@ -8,6 +8,24 @@ Sistemin iki parçası var:
 Kod: `training/model.py` (GroupNet), `grouping/tables.py` (kurallar), `grouping/end_to_end.py` ve
 `grouping/visualize.py` (çıkarım).
 
+## Temel pipeline
+
+```mermaid
+flowchart LR
+    A["Kamera<br/>karesi"] --> B["Pose + takip<br/>YOLO pose, ReID,<br/>Deep OC-SORT"]
+    B --> C["Özellikler<br/>25 karelik<br/>kişi penceresi"]
+    C --> D["GroupNet<br/>kodlayıcı"]
+    D --> E["Posture<br/>Sitting / Standing"]
+    E --> F{"Gruplama<br/>masa / kuyruk<br/>bölgesi"}
+    F --> G["GroupNet<br/>grup başlığı"]
+    F --> H["Kural<br/>Queueing / Other"]
+    G --> I["Yumuşatma"]
+    H --> I
+    I --> J["Kişi başına<br/>aktivite"]
+```
+
+Ayrıntılar aşağıdaki diyagramlarda.
+
 ## Uçtan uca akış
 
 ```mermaid
