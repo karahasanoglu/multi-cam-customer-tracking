@@ -1,7 +1,6 @@
 import csv
 import io
 import json
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,13 +11,12 @@ import cv2
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
-import common
-import config
-import zones
-from lstm_posture import TrackPosture, pose_features
-from reid import Relinker
-from runtime_io import open_source, publish, staging_directory
+from cafe.tracking import common
+from cafe import config
+from cafe.tracking import zones
+from cafe.tracking.posture import TrackPosture, pose_features
+from cafe.tracking.reid import Relinker
+from cafe.tracking.runtime_io import open_source, publish, staging_directory
 
 
 BOX = np.array([0., 0., 60., 100.])
@@ -127,7 +125,7 @@ class RuntimeTests(unittest.TestCase):
             cap = Mock()
             cap.read.side_effect = [(True, 1)] * 7 + [(False, None)]
             cap.get.side_effect = lambda prop: {cv2.CAP_PROP_FPS: rate, cv2.CAP_PROP_FRAME_COUNT: 7}.get(prop, 0)
-            with patch("runtime_io.cv2.VideoCapture", return_value=cap):
+            with patch("cafe.tracking.runtime_io.cv2.VideoCapture", return_value=cap):
                 with open_source(SimpleNamespace(video="input")) as (_, count, _, frames):
                     observations = list(frames)
             self.assertEqual(count, len(expected))

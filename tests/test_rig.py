@@ -1,5 +1,4 @@
 import json
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,10 +6,8 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
-sys.path.insert(0, str(ROOT / "tests"))
-from camera_model import save_cameras
-from rig import rig_from_cameras
+from cafe.multicam.camera_model import save_cameras
+from cafe.multicam.rig import rig_from_cameras
 from test_bundle_calib import scene
 
 SIZES = {c: [1920, 1080] for c in (13, 14, 15, 16)}

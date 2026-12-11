@@ -9,10 +9,12 @@ data/cafe_rt/sequences/*/cam*/frames/
 # Çıktılar ve kalibrasyon ara görüntüleri
 outputs/
 
-# Türetilmiş eğitim verisi (posture_lstm/build_tracks.py ve reid/make_crops.py ile yeniden üretilir; etiket kırpıntıları yerelde)
-posture_lstm/data/
-posture_cls/*/crops/
+# Türetilmiş veri ve eğitim çıktıları (yeniden üretilir; etiket kırpıntıları yerelde)
+data/activity/
+data/posture_lstm/
 data/reid_crops/
+labels/posture/*/crops/
+runs/
 
 # Python ve araç dosyaları
 venv/
@@ -22,6 +24,3 @@ __pycache__/
 .superpowers/
 .claude/
 
-# Aktivite tanıma: üretilen veri ve modeller
-action_recognition/data/
-action_recognition/runs/

@@ -1,11 +1,8 @@
-import sys
 import unittest
-from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from lens import distort_points, undistort_image, undistort_points
+from cafe.multicam.lens import distort_points, undistort_image, undistort_points
 
 SIZE = (1920, 1080)
 POINTS = np.float64([[960, 540], [0, 0], [1919, 1079], [100, 540], [960, 30], [1500, 900], [300, 200]])

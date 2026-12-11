@@ -1,12 +1,10 @@
-import sys
 import unittest
 from pathlib import Path
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
-from run_multicam import align_frames, compose_panes
+from cafe.multicam.run import align_frames, compose_panes
 
 
 class MultiCamTests(unittest.TestCase):

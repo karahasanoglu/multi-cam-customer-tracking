@@ -1,15 +1,12 @@
-import sys
 import unittest
 from pathlib import Path
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
-from camera_model import Camera, rotation_from_directions
+from cafe.multicam.camera_model import Camera, rotation_from_directions
 
-sys.path.insert(0, str(ROOT / "tools"))
-import bundle_calib
+from cafe.tools import bundle_calib
 
 SIZE = (1920, 1080)
 F, K_LENS = 580.0, -0.38
@@ -130,7 +127,7 @@ class BundleTests(unittest.TestCase):
 
 class ValidationTests(unittest.TestCase):
     def test_helpers_are_exact_on_true_cameras(self):
-        import validate_calib
+        from cafe.tools import validate_calib
         cams = scene()
         head, foot = np.float64([[4.0, 3.0, 1.7]]), np.float64([[4.0, 3.0, 0]])
         for cam in cams.values():

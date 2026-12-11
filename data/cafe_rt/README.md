@@ -15,7 +15,7 @@ sekanstaki bütün kameralarda aynı andır.
 sequences/<seq>/
   clip_map.csv        sekans karesi -> orijinal klip, orijinal kare, zaman
   camXX/
-    frames/           kareler (repoda yok; tools/rebuild_sequence.py ile üretilir)
+    frames/           kareler (repoda yok; cafe/tools/rebuild_sequence.py ile üretilir)
     gt/gt.txt         MOT biçimi: frame,id,x,y,w,h,1,1,1 (piksel)
     gt/gt_fixed.txt   klip sınırında bölünen kişiler birleştirilmiş GT
     activity.csv      frame,id,group,class_id,class_name

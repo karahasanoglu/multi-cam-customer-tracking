@@ -1,13 +1,11 @@
-import sys
 import unittest
 from pathlib import Path
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
-from camera_model import Camera
-from world_tracking import Observation, WorldTracker
+from cafe.multicam.camera_model import Camera
+from cafe.multicam.world_tracking import Observation, WorldTracker
 
 
 def look_at(centre, target=(0., 0., 1.)):
