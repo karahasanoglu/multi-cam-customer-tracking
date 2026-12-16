@@ -16,7 +16,8 @@ def undistort_points(points, k, size):
     c, R = _frame(size)
     d = np.asarray(points, dtype=np.float64) - c
     r2 = np.sum(d * d, axis=-1, keepdims=True) / R ** 2
-    return c + d * (1 + k) / (1 + k * r2)
+    denom = np.maximum(1.0 + k * r2, 1e-3)
+    return c + d * (1.0 + k) / denom
 
 
 def distort_points(points, k, size):

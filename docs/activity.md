@@ -150,7 +150,7 @@ Ayrıntılı mimari ve çizimler: [activity_architecture.md](activity_architectu
 veri setinde elle etiketlenmiş nesne / yansıma tespitleriyle yeniden eğitildi. Kutu ve keypoint başları
 `yolo26s_pose_ft.pt` ile aynı.
 
-**Ayna bölgeleri** (`scenes/activity/mirrors.json`, görüş dönemi -> [0, 1] normalize çokgenler): ana kodun F_s01–03
+**Ayna bölgeleri** (`scenes/activity/mirrors.json`, görüş dönemi -> [0, 1] normalize çokgenler): ana kodun B_s01–03
 `scenes/<mekân>/<seq>/camXX/zones.json` ayna çokgenleri, aynı görüş dönemindeki segmentlere taşındı (cam05 s0/s1,
 cam06 s0/s3/s7, cam07 s0/s3/s5, cam08 s0/s1). `prep/track_clips.py`, ana koddaki gibi merkezi aynada kalan tespitleri
 atar. Diğer dönemlerde kamera kaydığı için çokgen yok; çizim aracı (`cafe/tools/activity_zones/tool.py`) bu dosyayı yazmaz.

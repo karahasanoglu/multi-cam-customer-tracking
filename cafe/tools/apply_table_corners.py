@@ -4,7 +4,7 @@ Her kamerada masa bölgeleri köşe dosyasındakilerle değiştirilir ve masa nu
 (kasa, personel, sıra, ayna) olduğu gibi kalır. scenes/<mekân>/<seq>/tables.json her kamerada birebir eşlemeye çevrilir, böylece
 aynı masa her kamerada aynı numarayla çizilir ve eşleştirmede aynı masa sayılır.
 
-    python -m cafe.tools.apply_table_corners --seq E_k01
+    python -m cafe.tools.apply_table_corners --seq D_k01
 """
 import argparse
 import json

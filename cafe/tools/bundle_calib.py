@@ -8,11 +8,15 @@ sağlamlaştırılır.
 - F: z = 0; "under": "<ad>" alanı olan F (masa ayağı) o noktanın tam altındadır (aynı X, Y). T: grup başına ortak yükseklik; grup 1 (orta masa) 0,74 ± 0,02 m öncülüyle ölçeği verir, diğer gruplar
   serbest (zayıf öncül 0,74 ± 0,15 m). V: aynı gruptaki uçlar aynı X, Y. S: serbest 3B nokta.
 - "hint": true olan noktalar (ör. masa üstündeki eşyalar) yalnız köşe eşlemesinde yön ipucudur, çözüme girmez.
+  "skip": true olan nokta ve çizgiler (landmark_tool'da "çözüme katma") hiç kullanılmaz.
   "weight" alanı gözlem ağırlığıdır (ör. kişi köprüsü ve otomatik SIFT noktaları için < 1).
 - L: zemin doğrusu X cos(a) + Y sin(a) = r; uçların doğrunun görüntüsüne uzaklığı. D: (X, Y)'deki dikey doğru.
 - Ayar serbestliği: ilk noktanın X, Y'si 0; referans kameranın yatay bakış yönü başlangıçtaki gibi kalır.
 - Başlatma: kaçış noktalarından R; dünya eksenlerinin kamera başına 90°'lik dönme belirsizliği, R bilinirken doğrusal
   çözülen merkez ve noktaların en küçük kalıntısıyla seçilir. k için birden çok başlangıç denenir.
+
+- --lens-prior <seq>: aynı kamera modelinin kalibre edilmiş başka bir sekansındaki f ve k öncül olur (f ± %2, k ± 0,01).
+  Az zemin noktası olan mekânlarda f ile k birbirinin yerine geçebiliyor; öncül bu belirsizliği kapatır.
 
 Çıktı: scenes/<mekân>/<seq>/cameras.json (kameralar, landmark konumları, hatalar)."""
 import argparse
@@ -51,7 +55,8 @@ def yaw(R):
 class Problem:
     """Landmark verisinden bilinmeyen vektörünün düzeni ve gözlem dizileri."""
 
-    def __init__(self, data, cams, reference):
+    def __init__(self, data, cams, reference, lens_prior=None):
+        self.lens_prior = lens_prior  # (f, k, f göreli sd, k sd) ya da None
         self.size = tuple(data["image_size"])
         self.cams = [c for c in cams if any(str(c) in it["obs"] for it in data["points"] + data["lines"])]
         if reference not in self.cams:
@@ -68,7 +73,7 @@ class Problem:
         # "under" bağlı F noktaları (ör. masa ayağı -> köşe) bağlandıkları noktanın X, Y'sini paylaşır; sonra işlenir.
         for p in sorted(data["points"], key=lambda p: "under" in p):
             kind, seen = p["type"], len(p["obs"])
-            if p.get("hint") or seen == 0 or (kind == "S" and seen < 2) or (kind == "V" and counts_v[p["group"]] < 2):
+            if p.get("hint") or p.get("skip") or seen == 0 or (kind == "S" and seen < 2) or (kind == "V" and counts_v[p["group"]] < 2):
                 continue
             if kind == "F" and p.get("under") in placed:
                 (x, y), z = placed[p["under"]], -1
@@ -97,7 +102,9 @@ class Problem:
         self.table_index = groups_t
         self.lines = []
         for line in data["lines"]:
-            obs = {c: e for c, e in line["obs"].items() if len(e) == 2}
+            if line.get("skip"):
+                continue
+            obs = {c: e for c, e in line["obs"].items() if int(c) in self.cams and len(e) == 2}
             if (line["type"] == "L" and len(obs) >= 2) or (line["type"] == "D" and obs):
                 self.lines.append({**line, "obs": obs, "index": n})
                 n += 2
@@ -157,6 +164,9 @@ class Problem:
             mean, sd = TABLE if g == 1 else OTHER_TABLE
             priors.append((x[idx] - mean) / sd)
         priors += [100 * x[self.ix[0]], 100 * x[self.iy[0]]]
+        if self.lens_prior:
+            f, k, f_sd, k_sd = self.lens_prior
+            priors += [(x[0] - f) / (f * f_sd), (x[1] - k) / k_sd]
         ref = self.cams.index(self.reference)
         priors.append(1000 * np.angle(np.exp(1j * (yaw(cv2.Rodrigues(x[2 + 6 * ref:5 + 6 * ref])[0]) - yaw0))))
         out.append(np.array(priors))
@@ -176,6 +186,8 @@ class Problem:
             rows += [cols, cols]
         rows += [[idx] for idx in self.table_index.values()]
         rows += [[self.ix[0]], [self.iy[0]]]
+        if self.lens_prior:
+            rows += [[0], [1]]
         ref = self.cams.index(self.reference)
         rows.append(list(range(2 + 6 * ref, 5 + 6 * ref)))
         S = lil_matrix((len(rows), self.n), dtype=int)
@@ -288,8 +300,11 @@ def load_points(seq, people=True):
     return data
 
 
-def solve(data, lens_vp, cams=(13, 14, 15, 16), reference=15, k_starts=(-0.26, -0.32, -0.38, -0.44), verbose=True):
-    problem = Problem(data, list(cams), reference)
+def solve(data, lens_vp, cams=(13, 14, 15, 16), reference=15, k_starts=(-0.26, -0.32, -0.38, -0.44), verbose=True,
+          lens_prior=None):
+    problem = Problem(data, list(cams), reference, lens_prior)
+    if lens_prior:
+        k_starts = (lens_prior[1],)
     rotations = {int(c): np.asarray(v["R"]) for c, v in lens_vp["cameras"].items() if int(c) in problem.cams}
     missing = set(problem.cams) - set(rotations)
     if missing:
@@ -343,17 +358,23 @@ def report(problem, x):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--seq", default="E_s01")
+    p.add_argument("--seq", default="D_s01")
     p.add_argument("--cams", type=int, nargs="+", default=[13, 14, 15, 16])
     p.add_argument("--reference", type=int, default=15)
     p.add_argument("--no-people", action="store_true", help="kişi köprüsü noktalarını kullanma")
+    p.add_argument("--lens-prior", metavar="SEQ", help="f ve k öncülü bu sekansın cameras.json'undan (ör. D_s01)")
     a = p.parse_args()
     data = load_points(a.seq, not a.no_people)
     lens_vp = json.loads((config.seq_config(a.seq, "lens_vp")).read_text(encoding="utf-8"))
-    problem, x, profile = solve(data, lens_vp, a.cams, a.reference)
+    prior = None
+    if a.lens_prior:
+        ref = next(iter(json.loads(config.seq_config(a.lens_prior, "cameras").read_text(encoding="utf-8"))["cameras"].values()))
+        prior = (float(ref["f"]), float(ref["k"]), 0.02, 0.01)
+        print(f"lens öncülü {a.lens_prior}: f={prior[0]:.0f}, k={prior[1]:+.3f}")
+    problem, x, profile = solve(data, lens_vp, a.cams, a.reference, lens_prior=prior)
     cams = problem.cameras(x)
     rep = report(problem, x)
-    vp_k, vp_f = lens_vp["selected"]["k"], lens_vp["selected"]["f"]
+    vp_k, vp_f = (prior[1], prior[0]) if prior else (lens_vp["selected"]["k"], lens_vp["selected"]["f"])
     gate = {"rms_ok": bool(rep["rms_px"] <= 3), "max_ok": bool(rep["max_px"] <= 10),
             "lens_ok": bool(abs(x[0] / vp_f - 1) <= .15 and abs(x[1] - vp_k) <= .15 * abs(vp_k))}
     save_cameras(config.seq_config(a.seq, "cameras"), a.seq, cams, k_profile=profile, gate=gate, **rep)

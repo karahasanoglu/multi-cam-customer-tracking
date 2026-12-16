@@ -22,7 +22,8 @@ class ReID:
         path = Path(path or config.REID_MODEL)
         arch = re.match(r"(.*_x\d+_\d+)", path.stem)[1]
         model = build_backbone(arch, num_classes=1, pretrained=False, loss="triplet")
-        state = {k: v for k, v in torch.load(path, map_location="cpu").items() if not k.startswith("classifier.")}
+        state = {k: v for k, v in torch.load(path, map_location="cpu", weights_only=True).items()
+                 if not k.startswith("classifier.")}
         keys = model.load_state_dict(state, strict=False)
         invalid = [k for k in keys.missing_keys + keys.unexpected_keys if not k.startswith("classifier.")]
         if invalid:
@@ -42,8 +43,11 @@ class ReID:
         h, w = image.shape[:2]
         crops = []
         for x1, y1, x2, y2 in boxes[:, :4]:
-            x1, y1, x2, y2 = int(max(0, x1)), int(max(0, y1)), int(min(w, x2)), int(min(h, y2))
-            crops.append(cv2.resize(image[y1:max(y2, y1 + 2), x1:max(x2, x1 + 2)], (128, 256)))
+            x1 = min(int(max(0, x1)), max(0, w - 2))
+            y1 = min(int(max(0, y1)), max(0, h - 2))
+            x2 = int(min(w, max(x2, x1 + 2)))
+            y2 = int(min(h, max(y2, y1 + 2)))
+            crops.append(cv2.resize(image[y1:y2, x1:x2], (128, 256)))
         x = torch.from_numpy(np.stack(crops)).to(self.device).permute(0, 3, 1, 2).float().div(255)
         x = (x - self.mean) / self.std
         x = self.model(x.half() if self.half else x).float()
@@ -54,14 +58,18 @@ class Relinker:
     """Yeni track'i ilk `window` karesinde, son `gap_sec` içinde kaybolmuş ve yürüme mesafesindeki track'lerle
     görünüşe göre eşler; eşleşirse eski ID'yi verir."""
 
-    def __init__(self, fps, sim, gap_sec, speed, window, gallery, max_age):
+    def __init__(self, fps, sim, gap_sec, speed, window, gallery, max_age, enabled=True):
+        """enabled=False: hiç bağlamaz (yalnız ID ve süre defteri tutar). Örtüşmede izi bölmek yanlış birleştirmekten
+        iyidir; kısa ve temiz izler kameralar arası kümelemede (tracklet_ids) birleştirilir, yanlış bağ ise geri alınamaz."""
         self.fps, self.sim, self.speed, self.window, self.gallery = fps, sim, speed, window, gallery
+        self.enabled = enabled
         self.gap = round(gap_sec * fps)
         self.keep = max(max_age, self.gap)
         self.raw_last, self.recent = {}, {}
         self.merges, self.expired = {}, set()
         self.mapping, self.gal, self.last, self.age = {}, defaultdict(list), {}, Counter()
         self.fresh, self.next_id = set(), 0
+        self.coexisted = set()
 
     def _new_id(self):
         self.next_id += 1
@@ -79,6 +87,8 @@ class Relinker:
             if idx - last > self.keep + 1:
                 del self.last[oid], self.gal[oid]
                 self.expired.add(oid)
+        if self.expired:
+            self.coexisted = {pair for pair in self.coexisted if pair[0] not in self.expired and pair[1] not in self.expired}
         self.recent = {oid: f for oid, f in self.recent.items() if idx - f <= self.gap}
         groups = defaultdict(list)
         for rid, box, emb in tracks:
@@ -103,7 +113,7 @@ class Relinker:
                 new.append((rid, box, emb))
         active = {self.mapping[rid] for rid, _, _ in tracks}
         cands = sorted(self.recent.keys() - active)
-        if new and cands:
+        if self.enabled and new and cands:
             self._link(idx, sorted(new, key=lambda item: item[0]), cands)
         out = []
         for rid, box, emb in tracks:
@@ -112,14 +122,21 @@ class Relinker:
             self.recent[o] = idx
             self.last[o] = (idx, box)
             out.append(o)
+        present = sorted(set(out))
+        for i, a in enumerate(present):
+            for b in present[i + 1:]:
+                self.coexisted.add((a, b))
         return out
 
     def _link(self, idx, new, cands):
         cost = np.full((len(new), len(cands)), np.inf)
         for i, (rid, box, emb) in enumerate(new):
-            q = np.mean([emb] + self.gal[self.mapping[rid]][-self.window:], 0)
+            own = self.mapping[rid]
+            q = np.mean([emb] + self.gal[own][-self.window:], 0)
             q = q / (np.linalg.norm(q) + 1e-9)
             for j, o in enumerate(cands):
+                if (min(own, o), max(own, o)) in self.coexisted:
+                    continue
                 f, b = self.last[o]
                 moved = np.hypot((box[0] + box[2] - b[0] - b[2]) / 2, box[3] - b[3])
                 if moved > (b[3] - b[1]) * (0.5 + self.speed * (idx - f) / self.fps):
@@ -140,3 +157,10 @@ class Relinker:
                         self.fresh.discard(alias)
                 self.gal[o] += self.gal.pop(own, [])
                 self.last.pop(own, None)
+                updated = set()
+                for a, b in self.coexisted:
+                    na = o if a == own else a
+                    nb = o if b == own else b
+                    if na != nb:
+                        updated.add((min(na, nb), max(na, nb)))
+                self.coexisted = updated

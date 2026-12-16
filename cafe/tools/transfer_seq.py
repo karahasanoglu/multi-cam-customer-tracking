@@ -11,11 +11,13 @@ Yazılanlar (hedef sekans için):
 import argparse
 import json
 
+import cv2
 import numpy as np
 
 from cafe import config
 from cafe.multicam.camera_model import Camera, load_cameras, save_cameras
 from cafe.multicam.lens import distort_points, undistort_points
+from cafe.tracking import zones as zones_mod
 
 
 def mover(H, k, size):
@@ -39,7 +41,7 @@ def rotation(H, cam):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--seq", required=True, help="hedef sekans")
-    p.add_argument("--source", default="E_s01")
+    p.add_argument("--source", default="D_s01")
     a = p.parse_args()
     transfer(a.seq, a.source)
 
@@ -68,12 +70,26 @@ def transfer(seq, source):
         dst = config.zones_path(a.seq, c)
         dst.parent.mkdir(parents=True, exist_ok=True)
         if src.exists() and not dst.exists():
-            zones = json.loads(src.read_text(encoding="utf-8"))
+            data = json.loads(src.read_text(encoding="utf-8"))
             w, h = cam.size
-            for zone in zones["zones"]:
+            kept = []
+            for zone in data["zones"]:
                 q = movers[c](zone["points"])
-                zone["points"] = [[int(np.clip(round(x), 0, w - 1)), int(np.clip(round(y), 0, h - 1))] for x, y in q]
-            dst.write_text(json.dumps(zones, indent=1), encoding="utf-8")
+                pts = [[int(np.clip(round(x), 0, w - 1)), int(np.clip(round(y), 0, h - 1))] for x, y in q]
+                cand = {**zone, "points": pts}
+                if cv2.contourArea(np.asarray(pts, np.float32)) <= 1.0:
+                    print(f"UYARI: cam{c} {zone.get('type')} {zone.get('id', '')} kadraj dışına düştü, atlandı")
+                    continue
+                try:
+                    zones_mod.validate({"image_size": [w, h], "zones": [dict(cand)]}, (w, h), legacy=True)
+                except ValueError as exc:
+                    print(f"UYARI: cam{c} {zone.get('type')} {zone.get('id', '')} geçersiz çokgen ({exc}), atlandı")
+                    continue
+                kept.append(cand)
+            data["zones"] = kept
+            data["image_size"] = [w, h]
+            zones_mod.validate(data, (w, h), legacy=True)
+            dst.write_text(json.dumps(data, indent=1), encoding="utf-8")
     save_cameras(config.seq_config(a.seq, "cameras"), a.seq, moved, source=a.source)
     tables = config.seq_config(a.source, "tables")
     if tables.exists():

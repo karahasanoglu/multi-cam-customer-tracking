@@ -10,7 +10,7 @@ araç seçili masanın köşelerinin en az kapandığı kareyi bunlarla bulur.
 Başlangıç: scenes/<mekân>/<seq>/table_corners.json varsa o; yoksa her kameranın zones.json masa poligonları,
 scenes/<mekân>/<seq>/tables.json ortak numaralarıyla.
 
-    python -m cafe.tools.table_tool --seq E_s01 --cams 13 14 15 16
+    python -m cafe.tools.table_tool --seq D_s01 --cams 13 14 15 16
 """
 import argparse
 import csv
@@ -33,7 +33,7 @@ PAGE = Path(__file__).with_name("table_tool.html")
 
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--seq", default="E_s01")
+    p.add_argument("--seq", default="D_s01")
     p.add_argument("--cams", type=int, nargs="+", default=[13, 14, 15, 16])
     p.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8790)), help="doluysa sonraki boş port")
     p.add_argument("--no-browser", action="store_true")
@@ -69,10 +69,11 @@ class Session:
             path = multicam[0]
         out = {}
         if path.exists():
-            for r in csv.DictReader(open(path, encoding="utf-8")):
-                if "camera" in r and int(r["camera"]) != cam:
-                    continue
-                out.setdefault(int(r["frame"]), []).append([round(float(r[k])) for k in ("x1", "y1", "x2", "y2")])
+            with open(path, encoding="utf-8") as f:
+                for r in csv.DictReader(f):
+                    if "camera" in r and int(r["camera"]) != cam:
+                        continue
+                    out.setdefault(int(r["frame"]), []).append([round(float(r[k])) for k in ("x1", "y1", "x2", "y2")])
         return out
 
     def initial(self):
@@ -110,7 +111,8 @@ class Session:
                 if len(pts) == 0:
                     continue
                 w, h = self.sizes[c]
-                if pts.shape != (4, 2) or np.any(pts < 0) or np.any(pts[:, 0] >= w) or np.any(pts[:, 1] >= h):
+                if (pts.shape != (4, 2) or not np.isfinite(pts).all()
+                        or np.any(pts < 0) or np.any(pts[:, 0] >= w) or np.any(pts[:, 1] >= h)):
                     raise ValueError(f"Masa {gid}, cam{cam}: 4 köşe görüntü içinde olmalı")
                 if not 0 <= int(view.get("frame", 0)) <= self.frames[c]:
                     raise ValueError(f"Masa {gid}, cam{cam}: geçersiz kare")
@@ -153,6 +155,7 @@ def make_handler(session):
         def do_POST(self):
             if urlparse(self.path).path != "/api/save":
                 return self.send({"error": "bulunamadı"}, code=404)
+            tmp_path = None
             try:
                 data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 session.check(data)
@@ -160,9 +163,13 @@ def make_handler(session):
                                 "kamerada aynı fiziksel köşelerden başlar. frame 0 = medyan arka plan.")
                 with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=session.output.parent,
                                                  delete=False) as out:
+                    tmp_path = Path(out.name)
                     json.dump(data, out, indent=1, ensure_ascii=False)
-                Path(out.name).replace(session.output)
+                tmp_path.replace(session.output)
+                tmp_path = None
             except (KeyError, ValueError, TypeError, AttributeError) as exc:
+                if tmp_path is not None:
+                    tmp_path.unlink(missing_ok=True)
                 return self.send({"error": str(exc)}, code=400)
             self.send({"ok": True, "path": str(session.output.relative_to(config.ROOT))})
 
@@ -185,10 +192,11 @@ def main():
     print(f"Masa köşesi aracı: {url}  (kapatmak için Ctrl+C)", flush=True)
     if not args.no_browser:
         webbrowser.open(url)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
+    with server:
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
 
 
 if __name__ == "__main__":

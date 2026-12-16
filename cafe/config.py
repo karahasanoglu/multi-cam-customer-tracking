@@ -22,19 +22,30 @@ MODELS = ROOT / "models"
 RUNS = ROOT / "runs"
 OUT_DIR = ROOT / "outputs"
 
-POSE_MODEL = MODELS / "yolo_26s_pose_ft_nonhuman.pt"  # yolo26s_pose_ft + insan olmayan nesneleri bastıran kişi skoru başı (model.23.cv3)
-REID_MODEL = MODELS / "osnet_x1_0_cafe.pt"
-POSTURE_LSTM_MODEL = MODELS / "posture_lstm.pt"  # çok kameralı takipteki duruş LSTM'i (eğitim: runs/posture_lstm)
-GROUPNET_MODEL = MODELS / "groupnet.pt"  # aktivite modeli (eğitim: runs/activity/group_other_s0)
-DEEPOCSORT = Path(__file__).resolve().parent / "tracking" / "deepocsort.yaml"
+# Takip ve çok kameralı takip (cafe.tracking, cafe.multicam)
+BASE_POSE_MODEL = MODELS / "yolo26s_pose_ft.pt"  # Café görüntülerinde ince ayarlı YOLO26s-pose (duruş LSTM verisi bununla)
+POSE_MODEL = MODELS / "yolo_26s_pose_ft_nonhuman.pt"  # çıkarım: BASE_POSE_MODEL + insan olmayan nesneleri bastıran kişi
+                                                      # skoru başı; B, C, E çok kameralı çıktıları bununla üretildi
+# ReID: OSNet-IBN, yalnız MSMT17 ile eğitilmiş. Café ile ince ayarlı osnet_x1_0_cafe.pt burada kullanılmıyor: Café'deki
+# aktörler bütün mekânlarda (çoğu zaman aynı kıyafetle) çekildiği için mekân ayrımı kişi ayrımı değil (aktör sızıntısı).
+REID_MODEL = MODELS / "osnet_ibn_x1_0_msmt17.pt"  # yerel takip (Deep OC-SORT, Relinker)
+XCAM_REID_MODEL = REID_MODEL  # kameralar arası eşleme (aynıysa ikinci kez çalışmaz)
+POSTURE_LSTM_MODEL = MODELS / "posture_lstm.pt"  # duruş LSTM'i (eğitim: cafe/training/posture_lstm, runs/posture_lstm)
+DEEPOCSORT = Path(__file__).resolve().parent / "tracking" / "deepocsort.yaml"  # Relinker kapalı
 
-# Aktivite tanımada kullanılan mekânlar (labels/splits/*.csv "place" sütunu): F = kamera 5-8, diğeri kamera 17-20
+# Aktivite tanıma (cafe.activity): sonuçlarının üretildiği modeller ve takip ayarları; çok kameralı takipten ayrı tutulur
+ACTIVITY_POSE_MODEL = MODELS / "yolo_26s_pose_ft_nonhuman.pt"  # yolo26s_pose_ft + insan olmayan nesneleri bastıran kişi skoru başı (model.23.cv3)
+ACTIVITY_REID_MODEL = MODELS / "osnet_x1_0_cafe.pt"  # Café ile ince ayarlı OSNet x1_0 (cafe/training/reid)
+ACTIVITY_DEEPOCSORT = Path(__file__).resolve().parent / "tracking" / "deepocsort_activity.yaml"  # Relinker açık
+GROUPNET_MODEL = MODELS / "groupnet.pt"  # aktivite modeli (eğitim: runs/activity/group_other_s0)
+
+# Aktivite tanımada kullanılan mekânlar (labels/splits/*.csv "place" sütunu): B = kamera 5-8, E = kamera 17-20
 PLACES = {"5-8": [5, 6, 7, 8], "17-20": [17, 18, 19, 20]}
 
 
 def seq_config(seq, name):
     """scenes/<mekân>/<sekans>/<name>.json. Sekans bir mekân klasöründe varsa o; yoksa mekân, sekans adının ilk
-    parçasıdır (E_k01 -> E)."""
+    parçasıdır (D_k01 -> D)."""
     found = sorted(SCENES.glob(f"*/{seq}"))
     folder = found[0] if found else SCENES / seq.split("_")[0] / seq
     return folder / f"{name}.json"

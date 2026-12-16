@@ -36,6 +36,14 @@ class LensTests(unittest.TestCase):
         ys, xs = np.nonzero(out > 128)
         np.testing.assert_allclose([xs.mean(), ys.mean()], undistort_points(raw[None], -.3, SIZE)[0], atol=1.5)
 
+    def test_barrel_out_of_frame_point_does_not_wrap_or_explode(self):
+        R = np.hypot(*SIZE) / 2
+        k = -0.38
+        p = np.array([[960.0 + (np.sqrt(-1.0 / k) + 0.05) * R, 540.0]])
+        u = undistort_points(p, k, SIZE)[0]
+        self.assertTrue(np.isfinite(u).all())
+        self.assertGreater(u[0], 960.0)
+
 
 if __name__ == "__main__":
     unittest.main()

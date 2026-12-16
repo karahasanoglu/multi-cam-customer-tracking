@@ -60,7 +60,8 @@ def main():
     p.add_argument("--data", type=Path, default=config.ACTIVITY_DATA / "tracked")
     a = p.parse_args()
     device = 0 if torch.cuda.is_available() else "cpu"
-    pose_model, reid, tracker = YOLO(str(config.POSE_MODEL)), ReID(device), Tracker(config.FPS)
+    pose_model = YOLO(str(config.ACTIVITY_POSE_MODEL))
+    reid, tracker = ReID(device, config.ACTIVITY_REID_MODEL), Tracker(config.FPS, config.ACTIVITY_DEEPOCSORT)
     zf = zipfile.ZipFile(a.zip)
     names = zf.namelist()
     for sub in ("pose_5fps", "posture"):

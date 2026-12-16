@@ -19,7 +19,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description="OSNet x1_0'ı Café kırpıntılarıyla ince ayarlar (ID kaybı + triplet)")
     parser.add_argument("--crops", default=str(config.REID_CROPS))
     parser.add_argument("--pretrained", default=str(config.MODELS / "osnet_x1_0_msmt17.pt"), help="MSMT17 üzerinde eğitilmiş OSNet x1_0")
-    parser.add_argument("--out", default=str(config.REID_MODEL))
+    parser.add_argument("--out", default=str(config.ACTIVITY_REID_MODEL))
     parser.add_argument("--epochs", type=int, default=12)
     parser.add_argument("--iters", type=int, default=400)
     parser.add_argument("--clips", type=int, default=6, help="batch başına klip")
@@ -64,7 +64,8 @@ def main():
         for c in rng.sample(train_clips, args.clips):
             for k in rng.sample(clips[c], min(args.ids, len(clips[c]))):
                 for p in rng.choices(ids[k], k=args.k):
-                    xs.append(aug(Image.open(p).convert("RGB")))
+                    with Image.open(p) as im:
+                        xs.append(aug(im.convert("RGB")))
                     ys.append(labels[k])
         return torch.stack(xs), torch.tensor(ys)
 
@@ -75,7 +76,11 @@ def main():
         feats = {}
         for c in val_clips:
             for k in clips[c]:
-                x = torch.stack([plain(Image.open(p).convert("RGB")) for p in ids[k]]).cuda()
+                imgs = []
+                for p in ids[k]:
+                    with Image.open(p) as im:
+                        imgs.append(plain(im.convert("RGB")))
+                x = torch.stack(imgs).cuda()
                 with torch.autocast("cuda"):
                     feats[k] = F.normalize(model(x).float(), dim=1).cpu()
         same, diff = [], []
@@ -90,7 +95,7 @@ def main():
         torch.save({k: v for k, v in model.state_dict().items() if "classifier" not in k}, args.out)
 
     model = build_backbone("osnet_x1_0", num_classes=len(labels), pretrained=False, loss="triplet")
-    state = torch.load(args.pretrained, map_location="cpu", weights_only=False)
+    state = torch.load(args.pretrained, map_location="cpu", weights_only=True)
     model.load_state_dict({k: v for k, v in state.items() if "classifier" not in k}, strict=False)
     model = model.cuda()
     opt = torch.optim.AdamW([{"params": [p for n, p in model.named_parameters() if "classifier" not in n], "lr": args.lr},

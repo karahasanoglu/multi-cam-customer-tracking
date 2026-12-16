@@ -4,7 +4,7 @@ Taşıma scenes/<mekân>/<hedef>/transfer.json homografisiyle yapılır (cafe/to
 yer değiştirebildiği için sonuç cafe/tools/table_tool.py ile kontrol edilip düzeltilmelidir. Var olan dosyanın üzerine
 yazılmaz.
 
-    python -m cafe.tools.seed_table_corners --seq E_k01 --source E_s01
+    python -m cafe.tools.seed_table_corners --seq D_k01 --source D_s01
 """
 import argparse
 import json
@@ -19,7 +19,7 @@ from cafe.tools.transfer_seq import mover
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--seq", required=True)
-    p.add_argument("--source", default="E_s01")
+    p.add_argument("--source", default="D_s01")
     a = p.parse_args()
     out = config.seq_config(a.seq, "table_corners")
     if out.exists():

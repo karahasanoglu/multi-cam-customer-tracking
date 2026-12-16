@@ -28,7 +28,8 @@ def parse_args():
 
 
 def load(split):
-    tracks = pickle.load(open(config.POSTURE_LSTM_DATA / f"{split}.pkl", "rb"))
+    with open(config.POSTURE_LSTM_DATA / f"{split}.pkl", "rb") as f:
+        tracks = pickle.load(f)
     for t in tracks:
         t["x"] = features(t["boxes"], t["kpts"], t["matched"])
         t["y"] = LABELS.index(t["label"])

@@ -5,7 +5,7 @@ bölgeye yakınlaşır; anlatılan kişi parlatılır, diğerleri soluklaşır. 
 Sahnelerin anları ve kişileri SCENES içinde, kesite göre seçilir. <ad>/tracks.csv ve <ad>/stats/ (table_stats) gerekir;
 kareler veri setinden okunur.
 
-    python -m cafe.tools.make_demo --run outputs/multicam/E_k01_cam15_cam16 --seq E_k01 --out demo.mp4
+    python -m cafe.tools.make_demo --run outputs/multicam/D_k01_cam15_cam16 --seq D_k01 --out demo.mp4
 """
 import argparse
 import colorsys
@@ -543,9 +543,13 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         raw = Path(tmp) / "raw.mp4"
         writer = cv2.VideoWriter(str(raw), cv2.VideoWriter_fourcc(*"mp4v"), FPS, (W, H))
-        for frame in demo.frames():
-            writer.write(cv2.cvtColor(frame, cv2.COLOR_RGB2BGR))
-        writer.release()
+        try:
+            if not writer.isOpened():
+                raise RuntimeError(f"Video yazıcısı açılamadı: {raw}")
+            for frame in demo.frames():
+                writer.write(cv2.cvtColor(frame, cv2.COLOR_RGB2BGR))
+        finally:
+            writer.release()
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw), "-c:v", "h264_mf", "-b:v", "8M",
                         "-pix_fmt", "yuv420p", str(a.out)], check=True)
     print(a.out)

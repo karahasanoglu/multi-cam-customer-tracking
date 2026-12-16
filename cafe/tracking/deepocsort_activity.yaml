@@ -1,0 +1,21 @@
+tracker:
+  det_thresh: 0.2
+  max_age_sec: 8.0  # işlenen fps ile kare sayısına çevrilir
+  min_hits: 1
+  iou_threshold: 0.2  # ayağa kalkınca kutu çok değişiyor, az örtüşme yeterli
+  asso_func: iou
+  delta_t: 3
+  inertia: 0.2
+  w_association_emb: 2.0
+  alpha_fixed_emb: 0.95
+  aw_param: 0.5
+  aw_off: true
+  use_embeddings: true
+  use_cmc: false  # kamera sabit
+
+relink:
+  sim: 0.75  # yeni track ile kayıp track arasındaki en düşük ReID benzerliği
+  gap_sec: 2.0  # bu kadar saniye önce kaybolan track'ler aday
+  speed: 4.0  # saniyede kutu yüksekliği cinsinden en fazla yer değiştirme
+  window: 3  # yeni track ilk bu kadar karesinde bağlanabilir
+  gallery: 30  # kayıp track'in son bu kadar ReID vektörü

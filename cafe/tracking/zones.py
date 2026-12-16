@@ -83,8 +83,13 @@ def behind_counter(zones, box):
 
 
 def is_staff(zones, box):
+    """Personel bölgesindeki ya da kasanın arkasındaki kişi. Kutu merkezi bir masanın içindeyse kasa arkası sayılmaz:
+    bar masası aynı zamanda kasa olarak çizildiğinde (E mekânı) barda oturan müşteri personel sanılırdı; oradaki
+    personeli mekânın personel kaydı (cafe/multicam/staff.py) ayırır."""
+    point = center(box)
+    at_table = any(table_dist(p, point) == 0 for p in zones.get("table", {}).values())
     return (any(overlap(box, p) >= config.STAFF_MIN_OVERLAP for p in zones.get("staff", []))
-            or behind_counter(zones, box))
+            or (behind_counter(zones, box) and not at_table))
 
 
 def legs_hidden(kpts):

@@ -13,7 +13,8 @@ An unbound observation is matched against the world tracks that have no box in i
   (feet on the floor, or shoulders at the track's or a posture's shoulder height) must be near the prediction and its
   appearance must resemble the track's gallery.
 An observation without an unambiguous candidate starts a new track. Two tracks whose views mostly agree for several
-frames are merged unless one camera has shown both in the same frame for a few frames; the older global ID survives. resolve() maps a
+frames are merged unless one camera has shown both in the same frame for a few frames; the global ID of the track seen
+in more camera frames survives (on a tie the older one). resolve() maps a
 merged ID to its survivor, so a caller that delays its output by a few frames can draw the survivor from the start.
 
 Points (keypoints, feet, boxes) are in each camera's lens-corrected pixels, like the projection matrices."""
@@ -22,6 +23,15 @@ from dataclasses import dataclass, field
 
 import numpy as np
 from scipy.optimize import linear_sum_assignment
+
+from cafe.multicam.geometry import (
+    box_iou as _iou,
+    reprojection_error as _reprojection,
+    tables_conflict,
+    to_plane as _to_plane,
+    triangulate,
+    unit_vector as _unit,
+)
 
 SETTINGS = dict(
     keypoint_confidence=.3, keypoints=(0, 5, 6, 11, 12),  # nose, shoulders, hips
@@ -57,11 +67,12 @@ class Observation:
     embedding: np.ndarray
     keypoints: np.ndarray | None = None
     posture: str | None = None
+    cut: bool = False               # the raw box touches the image border (person partly outside the view)
 
 
-def observe(tid, box, kp, posture, shared_table, embedding):
+def observe(tid, box, kp, posture, shared_table, embedding, cut=False):
     """Observation with the feet point: the visible ankles near the box bottom (for a seated person both ankles and,
-    above them, both knees)."""
+    above them, both knees). cut: the raw (distorted) box touches the image border."""
     ankle = kp[15:17]
     valid = ((ankle[:, 2] >= FEET["confidence"])
              & (ankle[:, 1] >= box[3] - FEET["bottom_fraction"] * (box[3] - box[1]))
@@ -72,7 +83,7 @@ def observe(tid, box, kp, posture, shared_table, embedding):
         if not valid.all():
             valid[:] = False
     point = ankle[valid, :2].mean(axis=0) if valid.any() else None
-    return Observation(tid, box, point, shared_table, embedding, kp, posture)
+    return Observation(tid, box, point, shared_table, embedding, kp, posture, bool(cut))
 
 
 @dataclass
@@ -94,10 +105,10 @@ class WorldTrack:
     queue: dict | None = None         # queue episode: entry appearance, mates, exit views (WorldTracker._queue)
 
 
-def _to_plane(P, point, z):
-    H = P[:, [0, 1, 3]] + z * P[:, [2]] @ np.array([[0, 0, 1.0]])
-    q = np.linalg.solve(H, np.array([point[0], point[1], 1.0]))
-    return q[:2] / q[2] if abs(q[2]) > 1e-12 else None
+def _survival_key(track):
+    """Merge order: the track seen in more camera frames (the clearer, longer-kept view) survives; on a tie the older
+    one."""
+    return -sum(len(frames) for frames in track.visible.values()), track.first_seen, track.gid
 
 
 def _height(o):
@@ -116,53 +127,46 @@ def _keypoints(o):
     return out
 
 
-def triangulate(P1, p1, P2, p2):
-    A = np.array([p1[0] * P1[2] - P1[0], p1[1] * P1[2] - P1[1], p2[0] * P2[2] - P2[0], p2[1] * P2[2] - P2[1]])
-    X = np.linalg.svd(A)[2][-1]
-    if abs(X[3]) < 1e-12:
-        return None
-    X = X[:3] / X[3]
-    for P in (P1, P2):
-        if (P @ np.append(X, 1.0))[2] <= 0:
-            return None
-    return X
-
-
-def _reprojection(P, X, p):
-    q = P @ np.append(X, 1.0)
-    return np.linalg.norm(q[:2] / q[2] - p)
-
-
 def agreement(o1, P1, o2, P2):
     """3D agreement of two views: (position xy, shoulder height or None, cost in [0, 1]) when they agree, False when
     they contradict, None when the views share too few keypoints to tell."""
+    return agreement_detail(o1, P1, o2, P2)[0]
+
+
+def agreement_detail(o1, P1, o2, P2):
+    """(agreement(), median reprojection error in box heights, triangulated floor xy, shoulder height). The error, xy
+    and height are given whatever the verdict when the views share at least two keypoints (nan / None otherwise; an
+    error of inf when a point lies behind a camera), so that callers can use the geometry as a continuous measure."""
     k1, k2 = _keypoints(o1), _keypoints(o2)
     common = sorted(k1.keys() & k2.keys())
     points, errors = {}, []
     for k in common:
         X = triangulate(P1, k1[k], P2, k2[k])
         if X is None:
-            return False
+            return False, np.inf, None, None
         errors.append(max(_reprojection(P1, X, k1[k]) / _height(o1), _reprojection(P2, X, k2[k]) / _height(o2)))
         points[k] = X
-    if len(points) < 2 or not all(k in points for k in SHOULDERS) and len(points) < 3:
-        return None
+    if len(points) < 2:
+        return None, np.nan, None, None
     error = float(np.median(errors))
-    if error > SETTINGS["triangulation_error"] or max(errors) > SETTINGS["triangulation_max_error"]:
-        return False
+    xy = np.mean([X[:2] for X in points.values()], axis=0)
     height = None
     if all(k in points for k in SHOULDERS):
         a, b = points[SHOULDERS[0]], points[SHOULDERS[1]]
-        height = (a[2] + b[2]) / 2
-        width = np.linalg.norm(a - b)
+        height = float((a[2] + b[2]) / 2)
+    if not all(k in points for k in SHOULDERS) and len(points) < 3:
+        return None, error, xy, height
+    if error > SETTINGS["triangulation_error"] or max(errors) > SETTINGS["triangulation_max_error"]:
+        return False, error, xy, height
+    if height is not None:
+        width = np.linalg.norm(points[SHOULDERS[0]] - points[SHOULDERS[1]])
         postures = {o1.posture, o2.posture}
         low, high = SETTINGS["seated_height_range" if postures == {"Sitting"} else
                              "standing_height_range" if postures == {"Standing"} else "shoulder_height"]
         wlow, whigh = SETTINGS["shoulder_width"]
         if not (low <= height <= high and wlow <= width <= whigh):
-            return False
-    xy = np.mean([X[:2] for X in points.values()], axis=0)
-    return xy, height, error / SETTINGS["triangulation_error"]
+            return False, error, xy, height
+    return (xy, height, error / SETTINGS["triangulation_error"]), error, xy, height
 
 
 def single_view(o, P, track=None):
@@ -247,7 +251,7 @@ class WorldTracker:
         if seen:
             costs, undetermined = [], False
             for c, q in seen.items():
-                if o.posture == q.posture == "Sitting" and (o.shared_table is None or o.shared_table != q.shared_table):
+                if tables_conflict(o, q, require_known=True):
                     return None
                 result = agreement(o, self.P[cam], q, self.P[c])
                 if result is False:
@@ -410,6 +414,15 @@ class WorldTracker:
         track.last_time = self.now
         track.frames += 1
 
+    def _break_binding(self, key, track, cam, views, assigned, reason):
+        del self.strikes[key]
+        o = views.pop(cam)
+        del track.bound[cam]
+        del assigned[cam][o.local_id]
+        self.blocked[(cam, o.local_id, track.gid)] = self.frame + SETTINGS["verify_frames"]
+        self.breaks.append(dict(frame=self.frame, camera=cam, local_id=int(o.local_id), gid=int(track.gid),
+                                reason=reason))
+
     def _verify(self, seen, assigned):
         """A view that jumps further on the floor than the track can move is released at once (a local tracker that
         hands a seated person's ID to someone walking past). A track whose views contradict each other in 3D (or sit at
@@ -428,8 +441,7 @@ class WorldTracker:
                     oa, ob = views[a], views[b]
                     key = (gid, a, oa.local_id, b, ob.local_id)
                     checked.add(key)
-                    tables = oa.shared_table, ob.shared_table
-                    if oa.posture == ob.posture == "Sitting" and None not in tables and tables[0] != tables[1]:
+                    if tables_conflict(oa, ob):
                         reason = "masa"
                     elif self._shoulder_error(oa, self.P[a], ob, self.P[b]) > SETTINGS["conflict_error"]:
                         reason = "geometri"
@@ -439,14 +451,8 @@ class WorldTracker:
                     self.strikes[key] = self.strikes.get(key, 0) + 1
                     if self.strikes[key] < SETTINGS["verify_frames"]:
                         continue
-                    del self.strikes[key]
                     cam = min((a, b), key=lambda c: float(views[c].embedding @ track.gallery))
-                    o = views.pop(cam)
-                    del track.bound[cam]
-                    del assigned[cam][o.local_id]
-                    self.blocked[(cam, o.local_id, gid)] = self.frame + SETTINGS["verify_frames"]
-                    self.breaks.append(dict(frame=self.frame, camera=cam, local_id=int(o.local_id), gid=int(gid),
-                                            reason=reason))
+                    self._break_binding(key, track, cam, views, assigned, reason)
         # Pairs that no longer share a track are forgotten.
         def bound(gid, cam, tid):
             return gid in self.tracks and self.tracks[gid].bound.get(cam) == tid
@@ -489,13 +495,7 @@ class WorldTracker:
                 if self.strikes[key] < SETTINGS["jump_frames"]:
                     self.suspects.add((gid, cam))
                     continue
-                del self.strikes[key]
-                o = views.pop(cam)
-                del track.bound[cam]
-                del assigned[cam][o.local_id]
-                self.blocked[(cam, o.local_id, gid)] = self.frame + SETTINGS["verify_frames"]
-                self.breaks.append(dict(frame=self.frame, camera=cam, local_id=int(o.local_id), gid=int(gid),
-                                        reason="sıçrama"))
+                self._break_binding(key, track, cam, views, assigned, "sıçrama")
             for cam in set(views) - jumped:
                 self.strikes.pop(("jump", gid, cam, views[cam].local_id), None)
 
@@ -521,13 +521,7 @@ class WorldTracker:
                 self.strikes[key] = self.strikes.get(key, 0) + 1
                 if self.strikes[key] < SETTINGS["stand_frames"]:
                     continue
-                del self.strikes[key]
-                views.pop(cam)
-                del track.bound[cam]
-                del assigned[cam][o.local_id]
-                self.blocked[(cam, o.local_id, gid)] = self.frame + SETTINGS["verify_frames"]
-                self.breaks.append(dict(frame=self.frame, camera=cam, local_id=int(o.local_id), gid=int(gid),
-                                        reason="kalkış"))
+                self._break_binding(key, track, cam, views, assigned, "kalkış")
         # Seated height of each view: follows the box while seated, except a sudden growth (the box moving to someone
         # standing in front before the posture follows).
         for views in seen.values():
@@ -569,7 +563,7 @@ class WorldTracker:
                 agree = contradict = 0
                 for a, oa in v1.items():
                     for b, ob in v2.items():
-                        if oa.posture == ob.posture == "Sitting" and oa.shared_table != ob.shared_table:
+                        if tables_conflict(oa, ob):
                             contradict += 1
                             continue
                         result = agreement(oa, self.P[a], ob, self.P[b])
@@ -590,7 +584,7 @@ class WorldTracker:
             t1, t2 = self.tracks[g1], self.tracks[g2]
             if any(len(t1.visible[c] & t2.visible.get(c, set())) >= SETTINGS["together_frames"] for c in t1.visible):
                 continue  # one camera showed both together: two people (a single frame may be a wrong binding)
-            keep, drop = (t1, t2) if (t1.first_seen, t1.gid) <= (t2.first_seen, t2.gid) else (t2, t1)
+            keep, drop = (t1, t2) if _survival_key(t1) <= _survival_key(t2) else (t2, t1)
             visible = seen.pop(drop.gid)
             seen[keep.gid].update(visible)
             for cam, tid in drop.bound.items():
@@ -602,7 +596,33 @@ class WorldTracker:
                 keep.visible.setdefault(cam, set()).update(frames)
             keep.gallery = keep.gallery + drop.gallery
             keep.gallery /= np.linalg.norm(keep.gallery) + 1e-9
+            if not keep.clean and drop.clean:
+                keep.clean.extend(drop.clean)
+            if drop.queue is not None:
+                if keep.queue is None:
+                    keep.queue = drop.queue
+                else:
+                    kq, dq = keep.queue, drop.queue
+                    kq["mates"] |= dq["mates"]
+                    kq["order"] = min(kq["order"], dq["order"])
+                    kq["inside"] = kq["inside"] or dq["inside"]
+                    if not kq["inside"]:
+                        lefts = [v for v in (kq["left"], dq["left"]) if v is not None]
+                        times = [v for v in (kq["left_time"], dq["left_time"]) if v is not None]
+                        kq["left"] = min(lefts) if lefts else None
+                        kq["left_time"] = min(times) if times else None
+                    for c, e in dq["entry"].items():
+                        kq["entry"].setdefault(c, e)
+                    for c, v in dq["exit"].items():
+                        kq["exit"].setdefault(c, []).extend(v)
+                keep.queue["mates"].discard(keep.gid)
+                keep.queue["mates"].discard(drop.gid)
             del self.tracks[drop.gid]
+            for other in self.tracks.values():
+                if other.queue is not None and drop.gid in other.queue["mates"]:
+                    other.queue["mates"].discard(drop.gid)
+                    if other.gid != keep.gid:
+                        other.queue["mates"].add(keep.gid)
             self.merge_counts.pop((g1, g2), None)
             self.alias[drop.gid] = keep.gid
             self.merges.append(dict(frame=self.frame, kept=int(keep.gid), dropped=int(drop.gid)))
@@ -621,9 +641,9 @@ class WorldTracker:
     def _queue(self, seen, groups, queue, clean):
         """People queueing stand close in line and hide each other, so local trackers swap their IDs there. A swap in
         a queue can only be among the people who queued together. Each person's appearance is taken from views where
-        they were alone just before entering. Once someone has left the queue and been seen alone again, the people
-        who queued with them are matched, camera by camera, between their present appearance and their entry
-        appearance (first in, first out adds a little); a clearly better matching swaps the bindings back."""
+        they were alone just before entering. Once someone has left the queue and been seen alone again, two people
+        who queued together may have their bindings swapped back, camera by camera (see _requeue). A leaver who is
+        swapped onto someone still inside stays in the queue episode, so a later swap can still be corrected."""
         inside_now = {gid for gid, views in seen.items()
                       if any(o.local_id in queue.get(c, ()) for c, o in views.items())}
         for gid, views in seen.items():
@@ -667,57 +687,81 @@ class WorldTracker:
             ready = max((len(v) for v in q["exit"].values()), default=0) >= SETTINGS["queue_exit_views"]
             if ready or self.now - q["left_time"] > SETTINGS["queue_exit_timeout_sec"]:
                 self._requeue(gid, seen)
+                if any(o.local_id in queue.get(c, ()) for c, o in seen.get(gid, {}).items()):
+                    q.update(inside=True, out=0, exit={}, left=None, left_time=None)
+                    continue
                 track.queue = None
                 track.clean.clear()
 
     def _requeue(self, gid, seen):
-        """Matching of one leaver and the people who queued with them (see _queue)."""
+        """Swaps of one leaver and the people who queued with them (see _queue), camera by camera. Evidence comes only
+        from people who have left the queue and were seen alone since (their exit views): inside the queue people hide
+        each other and their present appearance says little. A swap exchanges the bindings of two people only: the
+        leaver must look clearly more like the other one's entry appearance than like their own (queue_gain); when the
+        other one has left too, their exit views must not prefer their own entry. Two people are compared with entry
+        appearances from the same camera, or both with their all-camera averages (ReID scores differ between cameras).
+        A swap also exchanges the two people's exit views in that camera: they were taken from the local tracks, which
+        now belong to the other person, and left behind they would swap the pair back at the other one's turn. Larger
+        permutations are never made: with several similar people one wrong match would move many identities at
+        once."""
         members = [gid] + sorted(m for m in self.tracks[gid].queue["mates"]
                                  if m in self.tracks and self.tracks[m].queue is not None)
         exited = sorted((self.tracks[m].queue["left"], m) for m in members if not self.tracks[m].queue["inside"])
         exit_rank = {m: i for i, (_, m) in enumerate(exited)}
         entry_rank = {m: i for i, m in enumerate(sorted((m for _, m in exited),
                                                         key=lambda m: self.tracks[m].queue["order"]))}
+
+        def entries(a, b, c):
+            qa, qb = self.tracks[a].queue, self.tracks[b].queue
+            if c in qa["entry"] and c in qb["entry"]:
+                return qa["entry"][c], qb["entry"][c]
+            return qa["entry_all"], qb["entry_all"]
+
+        def bonus(a, b):  # first in, first out
+            same = a in exit_rank and b in entry_rank and exit_rank[a] == entry_rank[b]
+            return SETTINGS["queue_order_bonus"] if same else 0.0
+
         for c in self.cameras:
             group = [m for m in members if c in seen.get(m, {})]
             if len(group) < 2:
                 continue
-            now = []
-            for m in group:
-                views = self.tracks[m].queue["exit"].get(c)
-                now.append(_unit(np.mean(views, axis=0)) if views else _unit(seen[m][c].embedding))
-            score = np.zeros((len(group), len(group)))
-            for i, m in enumerate(group):
-                for j, n in enumerate(group):
-                    qn = self.tracks[n].queue
-                    score[i, j] = float(now[i] @ qn["entry"].get(c, qn["entry_all"]))
-                    if m in exit_rank and n in entry_rank and exit_rank[m] == entry_rank[n]:
-                        score[i, j] += SETTINGS["queue_order_bonus"]
-            rows, cols = linear_sum_assignment(-score)
-            gain = score[rows, cols].sum() - np.trace(score)
-            if all(r == k for r, k in zip(rows, cols)) or gain < SETTINGS["queue_gain"]:
-                continue
-            local = {m: seen[m][c].local_id for m in group}
-            since = min(self.tracks[m].queue["left"] or self.frame for m in group)
-            moved = {group[r]: seen[group[r]][c] for r in rows}
-            for r, k in zip(rows, cols):
-                if r == k:
+            exit_views = {m: _unit(np.mean(self.tracks[m].queue["exit"][c], axis=0)) for m in group
+                          if self.tracks[m].queue["exit"].get(c)}
+            swaps = []
+            for m, now in exit_views.items():
+                for n in group:
+                    if n == m:
+                        continue
+                    em, en = entries(m, n, c)
+                    gain = float(now @ en) + bonus(m, n) - float(now @ em) - bonus(m, m)
+                    if gain < SETTINGS["queue_gain"]:
+                        continue
+                    if n in exit_views:
+                        other = exit_views[n]
+                        back = float(other @ em) + bonus(n, m) - float(other @ en) - bonus(n, n)
+                        if back < 0:
+                            continue
+                        gain += back
+                    swaps.append((gain, m, n))
+            done = set()
+            for _, m, n in sorted(swaps, reverse=True):
+                if m in done or n in done:
                     continue
-                old, new = group[r], group[k]
-                self.tracks[new].bound[c] = local[old]
-                seen[new][c] = moved[old]
-                self.relabels.append(dict(frame=self.frame, since=since, camera=c, local_id=int(local[old]),
-                                          old=int(old), new=int(new)))
-                self.breaks.append(dict(frame=self.frame, camera=c, local_id=int(local[old]), gid=int(old),
-                                        reason="sıra", new_gid=int(new)))
+                done |= {m, n}
+                since = min(self.tracks[k].queue["left"] or self.frame for k in (m, n))
+                om, on = seen[m][c], seen[n][c]
+                for old, new, o in ((m, n, om), (n, m, on)):
+                    self.tracks[new].bound[c] = o.local_id
+                    self.relabels.append(dict(frame=self.frame, since=since, camera=c, local_id=int(o.local_id),
+                                              old=int(old), new=int(new)))
+                    self.breaks.append(dict(frame=self.frame, camera=c, local_id=int(o.local_id), gid=int(old),
+                                            reason="sıra", new_gid=int(new)))
+                seen[n][c], seen[m][c] = om, on
+                qm, qn = self.tracks[m].queue, self.tracks[n].queue
+                xm, xn = qm["exit"].pop(c, None), qn["exit"].pop(c, None)
+                if xn:
+                    qm["exit"][c] = xn
+                if xm:
+                    qn["exit"][c] = xm
 
-def _unit(v):
-    v = np.asarray(v, float)
-    return v / (np.linalg.norm(v) + 1e-9)
-
-
-def _iou(a, b):
-    w = max(0., min(a[2], b[2]) - max(a[0], b[0]))
-    h = max(0., min(a[3], b[3]) - max(a[1], b[1]))
-    return w * h / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - w * h + 1e-9)
 

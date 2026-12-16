@@ -3,29 +3,44 @@
 Kişi, global ID'siyle sayılır; aynı karede bir kişi birden çok kamerada görünse de bir kez sayılır. Süreler kaynak
 zamanıyla (time_sec sütunu) hesaplanır; her kare bir sonraki kareye kadar geçen süreyi temsil eder.
 
-- Duruş: kişinin o karedeki duruşu, onu gören kameraların çoğunluğu (oturuyor / ayakta); eşitlikte masada oturan sayılır.
-- Masada oturma: çoğunluğa göre oturan kişinin bir kamerada masaya atanmış olması (local_table; kameralar farklı masa
-  derse çoğunluk); masanın yanında ayakta duran sayılmaz. Üç ve daha çok kamerada oturuşun bir anında en az iki kamera
-  kişiyi oturur görmüş olmalı.
+- Duruş: kişinin o karedeki duruşu, onu gören kameraların çoğunluğu (oturuyor / ayakta); eşitlikte kameralar arası
+  üçgenlenen omuz yüksekliği karar verir (SIT_SHOULDER_MAX), o da yoksa masada oturan sayılır.
+- Masada oturma: çoğunluğa göre oturan kişinin bir kamerada masaya atanmış olması (ortak masa `shared_table`, yoksa
+  `local_table`; kameralar farklı masa derse çoğunluk); masanın yanında ayakta duran sayılmaz. Üç ve daha çok kamerada
+  oturuşun bir anında en az iki kamera kişiyi oturur görüp aynı masaya atamış olmalı.
   Aynı masadaki iki oturuş arasında TABLE_EMPTY_SEC'ten kısa ara varsa tek oturuş sayılır; --min-oturma'dan kısa
   oturuşlar (masanın yanından geçen ya da bir an masaya atanan kişi) sayılmaz.
 - Masa doluluğu: masada en az bir kişi varsa dolu; son kişi gittikten sonra TABLE_EMPTY_SEC daha dolu sayılır (videodaki
   dolu / boş etiketiyle aynı kural). Kesitin başına ya da sonuna değen dönemler eksik ölçülmüştür, ayrıca işaretlenir.
+- Personel: tracks.csv'de status = staff olan kimlikler (mekânın personel kaydına uyanlar) hiçbir istatistiğe girmez.
 - Kuyruk: çoğunluğa göre ayakta ve masaya atanmamış kişinin ayak noktasının kuyruk bölgesinde (çizilmişse) ya da
-  kutusunun kasanın önünde (çizilmemişse) bulunduğu süre;
+  kutusunun kasanın önünde (çizilmemişse) bulunduğu süre; kuyruk bölgesi birden çok kamerada çizilmişse yalnız tek
+  kamerada görünen kimlikler sayılmaz (uzak kameranın aynı kişiye açtığı ikinci kutu);
   aradaki TABLE_EMPTY_SEC'ten kısa kopukluklar birleştirilir.
 
 Çıktılar <ad>/stats/ altına: masalar.csv, oturuslar.csv, donemler.csv, kuyruk.csv ve ozet.md. run_multicam her
 çalışmanın sonunda kendisi üretir; elle:
 
-    python cafe/multicam/table_stats.py --run outputs/multicam/E_k01_cam15_cam16
+    python -m cafe.multicam.table_stats --run outputs/multicam/D_k01_cam15_cam16
 """
 import argparse
+import json
 from pathlib import Path
 
 import pandas as pd
 
 from cafe import config
+
+
+OTURUS_COLS = ["global_id", "masa", "baslangic_sn", "bitis_sn", "sure_sn", "kesik"]
+DONEM_COLS = ["masa", "durum", "baslangic_sn", "bitis_sn", "sure_sn", "kesik"]
+MASA_COLS = [
+    "masa", "dolu_sn", "bos_sn", "dolu_orani", "dolu_donem", "bos_donem",
+    "ort_dolu_sn", "ort_bos_sn", "ort_dolu_sn_kesiksiz", "ort_bos_sn_kesiksiz",
+    "ort_kisi_dolu_iken", "en_cok_kisi", "farkli_kisi", "ort_oturma_sn",
+]
+KUYRUK_COLS = ["global_id", "baslangic_sn", "bitis_sn", "sure_sn", "kesik"]
+SIT_SHOULDER_MAX = 1.18   # m; duruş eşitliğinde bundan alçak omuz oturuyor sayılır
 
 
 def frame_durations(t):
@@ -34,16 +49,22 @@ def frame_durations(t):
     return gaps.fillna(1 / config.FPS).clip(lower=0)
 
 
-def sessions(frames, durations, times, gap):
-    """Ardışık karelerden oturumlar: [(başlangıç sn, bitiş sn, süre sn)]; aradaki boşluk gap'ten kısaysa birleşir."""
+def session_runs(frames, durations, times, gap):
+    """Ardışık karelerden oturumlar: [(başlangıç sn, bitiş sn, süre sn, kare kümesi)]."""
     out = []
     for f in sorted(frames):
         start, end = times[f], times[f] + durations[f]
         if out and start - out[-1][1] <= gap:
             out[-1][1] = end
+            out[-1][2].add(f)
         else:
-            out.append([start, end])
-    return [(s, e, e - s) for s, e in out]
+            out.append([start, end, {f}])
+    return [(s, e, e - s, fs) for s, e, fs in out]
+
+
+def sessions(frames, durations, times, gap):
+    """Ardışık karelerden oturumlar: [(başlangıç sn, bitiş sn, süre sn)]; aradaki boşluk gap'ten kısaysa birleşir."""
+    return [(s, e, d) for s, e, d, _ in session_runs(frames, durations, times, gap)]
 
 
 def markdown(df):
@@ -52,47 +73,130 @@ def markdown(df):
                      + ["| " + " | ".join(r) + " |" for r in cells])
 
 
-def compute(run, min_sit=5.0, min_wait=3.0, name=None):
-    """run/tracks.csv -> run/stats/; ozet.md yolunu döndürür. name: başlıktaki çıktı adı (varsayılan klasör adı)."""
-    t = pd.read_csv(run / "tracks.csv").dropna(subset=["global_id"])
-    t["global_id"] = t.global_id.astype(int)
-    durations = frame_durations(t)
-    times = t.groupby("frame").time_sec.first()
-    start, end = times.min(), times.max() + durations.iloc[-1]
+def heights_of(run, t):
+    """Çıktının kanıt dosyasından omuz yükseklikleri (yoksa None)."""
+    try:
+        from cafe.multicam.tracklet_ids import Evidence
+        return shoulder_heights(t, Evidence.load_run(run).all_rows())
+    except (FileNotFoundError, OSError, ValueError, KeyError):
+        return None
+
+
+def shoulder_heights(t, rows):
+    """{(kare, global_id): omuz yüksekliği}: kameralar arası uyuşan gözlem çiftlerinden üçgenlenen omuz yüksekliğinin
+    kişi-kare medyanı (kanıt satırları, tracklet_ids.ROW_COLS)."""
+    import numpy as np
+    rows = np.asarray(rows, float)
+    if rows.ndim != 2 or rows.shape[1] < 12:
+        return pd.Series(dtype=float)
+    ok = (rows[:, 5] > 0) & np.isfinite(rows[:, 11])
+    r = rows[ok]
+    sides = pd.DataFrame(np.vstack([r[:, [0, 1, 2, 11]], r[:, [0, 3, 4, 11]]]),
+                         columns=["frame", "camera", "local_id", "height"]).astype({"frame": int, "camera": int,
+                                                                                    "local_id": int})
+    ids = t[["frame", "camera", "local_id", "global_id"]].astype(int).drop_duplicates(["frame", "camera", "local_id"])
+    m = sides.merge(ids, on=["frame", "camera", "local_id"])
+    return m.groupby(["frame", "global_id"]).height.median()
+
+
+def seats(t, durations, times, start, end, min_sit, heights=None):
+    """Kişi-kare masa oturuşları. (sit_votes sütunlu t, seat [frame, global_id, table, views], oturuş satırları, masa
+    sütunu). heights: shoulder_heights() çıktısı; kameralar duruşta eşit kalırsa omuz yüksekliği karar verir."""
     gap = config.TABLE_EMPTY_SEC
-    out = run / "stats"
-    out.mkdir(exist_ok=True)
+    # Çok kameralı çıktıda ortak masa (shared_table) esastır; yoksa kamera-yerel masa (local_table) kullanılır.
+    has_shared = "shared_table" in t.columns and t["shared_table"].notna().any()
+    table_col = "shared_table" if has_shared else "local_table"
 
     # Kişinin o karedeki duruşu kameraların çoğunluğuyla (eşitlikte oturuyor): bir kameranın yanlış duruşu (ya da başka
     # birine verdiği kimlik) tek başına oturuş ya da bekleme yazmaz.
     votes = t.groupby(["frame", "global_id"]).posture.agg(lambda s: (s == "Sitting").sum() - (s == "Standing").sum())
+    # Eşitlikte (biri oturuyor, biri ayakta; tepeden bakan kamera bacakları görmez) üçgenlenen omuz yüksekliği karar
+    # verir: oturan ~1.0 m, ayakta ~1.4 m (B_s04, E_s02, D_s01'de iki kameranın da aynı duruşu verdiği çiftler).
+    if heights is not None and len(heights):
+        h = heights.reindex(votes.index)
+        tie = (votes == 0) & h.notna()
+        votes = votes.where(~tie, (h < SIT_SHOULDER_MAX).map({True: 1, False: -1}))
     t = t.join(votes.rename("sit_votes"), on=["frame", "global_id"])
-    # Kişi başına karede tek masa: kameraların çoğunluğu.
-    seated = t[(t.sit_votes >= 0) & (t.posture == "Sitting") & t.local_table.notna()]
-    seat = (seated.groupby(["frame", "global_id"]).local_table.agg(lambda s: s.mode().min()).astype(int)
-            .rename("table").reset_index())
-    # Üç ve daha çok kamerada her masayı en az iki kamera görür: bir oturuş, bir anında iki kamera kişiyi oturur görmüşse
-    # sayılır (yalnız bir kameranın oturur sandığı ayaktaki kişi ya da tek kameralık kopya kimlik sayılmaz).
+    # Kişi başına karede tek masa: çoğunluğa göre oturan kişi için atanmış ortak masaların çoğunluğu.
+    seated = t[(t.sit_votes >= 0) & t[table_col].notna()]
+    if seated.empty:
+        seat = pd.DataFrame(columns=["frame", "global_id", "table", "views"])
+    else:
+        seat = (seated.groupby(["frame", "global_id"])[table_col].agg(lambda s: s.mode().min()).astype(int)
+                .rename("table").reset_index())
+        # Üç ve daha çok kamerada her masayı en az iki kamera görür: bir oturuş, bir anında iki kamera kişiyi oturur
+        # görmüşse sayılır (yalnız bir kameranın oturur sandığı ayaktaki kişi ya da tek kameralık kopya kimlik sayılmaz).
+        # Kamera, kişiyi oturur görüp aynı masaya atamışsa sayılır: başka bir masanın yanında oturan kişiyi tek kamera
+        # en yakın masaya yazarsa (o masayı gören öbür kamera yazmazsa) oturuş sayılmaz.
+        sitting = t[(t.sit_votes >= 0) & (t.posture == "Sitting") & t[table_col].notna()]
+        sitting = sitting.merge(seat[["frame", "global_id", "table"]], on=["frame", "global_id"])
+        sitting_views = (sitting[sitting[table_col].astype(int) == sitting.table]
+                         .groupby(["frame", "global_id"]).camera.nunique())
+        seat["views"] = sitting_views.reindex(pd.MultiIndex.from_frame(seat[["frame", "global_id"]]), fill_value=0).values
     confirm = t.camera.nunique() >= 3
-    views = seated.groupby(["frame", "global_id"]).camera.nunique()
-    seat["views"] = views.reindex(pd.MultiIndex.from_frame(seat[["frame", "global_id"]])).values
-    tables = sorted(set(seat.table)) or []
-    all_tables = sorted(set(tables) | set(t.local_table.dropna().astype(int)))
 
     rows = []
     for (gid, table), g in list(seat.groupby(["global_id", "table"])):
-        for s, e, d in sessions(g.frame, durations, times, gap):
-            inside = (times[g.frame].values >= s) & (times[g.frame].values < e)
-            if d < min_sit or confirm and g.views.values[inside].max() < 2:
+        for s, e, d, fs in session_runs(g.frame, durations, times, gap):
+            inside = g.frame.isin(fs).to_numpy()
+            if d < min_sit or (confirm and (not inside.any() or g.views.values[inside].max() < 2)):
                 kept = seat.index.isin(g.index[inside])
                 seat = seat[~kept]
                 continue
-            rows.append(dict(global_id=gid, masa=table, baslangic_sn=round(s, 1), bitis_sn=round(e, 1),
-                             sure_sn=round(d, 1), kesik=s <= start + 1e-6 or e >= end - 1e-6))
-    oturus = pd.DataFrame(rows, columns=["global_id", "masa", "baslangic_sn", "bitis_sn", "sure_sn", "kesik"])
+            rows.append(dict(global_id=int(gid), masa=int(table), baslangic_sn=round(s, 1), bitis_sn=round(e, 1),
+                             sure_sn=round(d, 1), kesik=bool(s <= start + 1e-6 or e >= end - 1e-6)))
+    return t, seat, rows, table_col
+
+
+def queue_cameras(run):
+    """Kuyruk bölgesi çizilmiş kameralar (run.json'daki sekans ve kameralardan); bilinmiyorsa boş."""
+    try:
+        meta = json.loads((Path(run) / "run.json").read_text(encoding="utf-8"))
+        return [c for c in meta["cameras"] if '"queue"' in config.zones_path(meta["sequence"], int(c)).read_text(encoding="utf-8")]
+    except (OSError, KeyError, ValueError):
+        return []
+
+
+def compute(run, min_sit=5.0, min_wait=3.0, name=None):
+    """run/tracks.csv -> run/stats/; ozet.md yolunu döndürür. name: başlıktaki çıktı adı (varsayılan klasör adı)."""
+    run = Path(run)
+    out = run / "stats"
+    out.mkdir(exist_ok=True)
+    t = pd.read_csv(run / "tracks.csv").dropna(subset=["global_id"])
+    t = t[t.status != "staff"]  # kayıtlı personel (cafe/multicam/staff.py) masa ve kuyrukta sayılmaz
+    if t.empty:
+        oturus = pd.DataFrame(columns=OTURUS_COLS)
+        donemler = pd.DataFrame(columns=DONEM_COLS)
+        masalar = pd.DataFrame(columns=MASA_COLS)
+        kuyruk = pd.DataFrame(columns=KUYRUK_COLS)
+        oturus.to_csv(out / "oturuslar.csv", index=False)
+        donemler.to_csv(out / "donemler.csv", index=False)
+        masalar.to_csv(out / "masalar.csv", index=False)
+        kuyruk.to_csv(out / "kuyruk.csv", index=False)
+        lines = [f"# {name or run.name}: masa ve kuyruk istatistikleri", "",
+                 "Kesit süresi 0.0 sn. Kayıt yok.", "", "## Masalar", "", markdown(masalar), "",
+                 "## Kişi başına oturma", "", markdown(oturus), "",
+                 "## Bekleme (kuyruk bölgesi)", "", "Kayıt yok.", ""]
+        (out / "ozet.md").write_text("\n".join(lines), encoding="utf-8")
+        return out / "ozet.md"
+
+    t = t.copy()
+    t["global_id"] = t.global_id.astype(int)
+    durations = frame_durations(t)
+    times = t.groupby("frame").time_sec.first().sort_index()
+    start, end = float(times.min()), float(times.max() + durations.iloc[-1])
+    total_dur = max(end - start, 1e-9)
+    gap = config.TABLE_EMPTY_SEC
+
+    t, seat, rows, table_col = seats(t, durations, times, start, end, min_sit, heights_of(run, t))
+    all_tables = sorted(set(seat.table.astype(int)) | set(t[table_col].dropna().astype(int)))
+    oturus = pd.DataFrame(rows, columns=OTURUS_COLS)
     oturus.to_csv(out / "oturuslar.csv", index=False)
 
-    count = seat.groupby(["frame", "table"]).size().unstack(fill_value=0).reindex(times.index, fill_value=0)
+    if len(seat):
+        count = seat.groupby(["frame", "table"]).size().unstack(fill_value=0).reindex(times.index, fill_value=0)
+    else:
+        count = pd.DataFrame(index=times.index)
     periods, summary = [], []
     for table in all_tables:
         n = count[table] if table in count else pd.Series(0, index=times.index)
@@ -103,46 +207,61 @@ def compute(run, min_sit=5.0, min_wait=3.0, name=None):
             occupied.append(last is not None and times[f] - last < gap)
         occupied = pd.Series(occupied, index=times.index)
         runs = (occupied != occupied.shift()).cumsum()
+        table_periods = []
         for _, r in occupied.groupby(runs):
-            s = times[r.index[0]]
-            e = times[r.index[-1]] + durations[r.index[-1]]
-            periods.append(dict(masa=table, durum="dolu" if r.iloc[0] else "boş", baslangic_sn=round(s, 1),
-                                bitis_sn=round(e, 1), sure_sn=round(e - s, 1),
-                                kesik=s <= start + 1e-6 or e >= end - 1e-6))
-        p_t = pd.DataFrame([x for x in periods if x["masa"] == table])
+            s = float(times[r.index[0]])
+            e = float(times[r.index[-1]] + durations[r.index[-1]])
+            raw_dur = max(0.0, e - s)
+            rec = dict(masa=int(table), durum="dolu" if r.iloc[0] else "boş", baslangic_sn=round(s, 1),
+                       bitis_sn=round(e, 1), sure_sn=round(raw_dur, 1),
+                       kesik=bool(s <= start + 1e-6 or e >= end - 1e-6), _raw_dur=raw_dur)
+            table_periods.append(rec)
+            periods.append({k: v for k, v in rec.items() if k != "_raw_dur"})
+        p_t = pd.DataFrame(table_periods)
         full, empty = p_t[p_t.durum == "dolu"], p_t[p_t.durum == "boş"]
         present = n > 0
         weights = durations[present.index[present]]
+        full_raw = float(full._raw_dur.sum()) if len(full) else 0.0
+        empty_raw = float(empty._raw_dur.sum()) if len(empty) else 0.0
         summary.append(dict(
-            masa=table,
-            dolu_sn=round(full.sure_sn.sum(), 1), bos_sn=round(empty.sure_sn.sum(), 1),
-            dolu_orani=round(full.sure_sn.sum() / (end - start), 3),
+            masa=int(table),
+            dolu_sn=round(full_raw, 1), bos_sn=round(empty_raw, 1),
+            dolu_orani=round(min(1.0, max(0.0, full_raw / total_dur)), 3),
             dolu_donem=len(full), bos_donem=len(empty),
-            ort_dolu_sn=round(full.sure_sn.mean(), 1) if len(full) else None,
-            ort_bos_sn=round(empty.sure_sn.mean(), 1) if len(empty) else None,
-            ort_dolu_sn_kesiksiz=round(full[~full.kesik].sure_sn.mean(), 1) if (~full.kesik).any() else None,
-            ort_bos_sn_kesiksiz=round(empty[~empty.kesik].sure_sn.mean(), 1) if (~empty.kesik).any() else None,
-            ort_kisi_dolu_iken=round(float((n[present] * weights).sum() / weights.sum()), 2) if present.any() else 0,
+            ort_dolu_sn=round(float(full._raw_dur.mean()), 1) if len(full) else None,
+            ort_bos_sn=round(float(empty._raw_dur.mean()), 1) if len(empty) else None,
+            ort_dolu_sn_kesiksiz=round(float(full[~full.kesik]._raw_dur.mean()), 1) if (~full.kesik).any() else None,
+            ort_bos_sn_kesiksiz=round(float(empty[~empty.kesik]._raw_dur.mean()), 1) if (~empty.kesik).any() else None,
+            ort_kisi_dolu_iken=round(float((n[present] * weights).sum() / weights.sum()), 2)
+            if present.any() and float(weights.sum()) > 0 else 0,
             en_cok_kisi=int(n.max()),
             farkli_kisi=int(oturus[oturus.masa == table].global_id.nunique()),
-            ort_oturma_sn=round(oturus[oturus.masa == table].sure_sn.mean(), 1)
+            ort_oturma_sn=round(float(oturus[oturus.masa == table].sure_sn.mean()), 1)
             if (oturus.masa == table).any() else None))
-    pd.DataFrame(periods).to_csv(out / "donemler.csv", index=False)
-    masalar = pd.DataFrame(summary)
+    pd.DataFrame(periods, columns=DONEM_COLS).to_csv(out / "donemler.csv", index=False)
+    masalar = pd.DataFrame(summary, columns=MASA_COLS)
     masalar.to_csv(out / "masalar.csv", index=False)
 
-    # Oturan ya da masaya atanmış kişi kuyrukta sayılmaz.
-    queue = t[(t.sit_votes < 0) & (t.posture == "Standing") & t.local_table.isna() & t.zone.notna()
-              & (t.zone != "")]
+    # Oturan ya da herhangi bir kamerada masaya atanmış kişi kuyrukta sayılmaz (kişi-kare düzeyinde).
+    any_table = t["local_table"].notna()
+    if "shared_table" in t.columns:
+        any_table = any_table | t["shared_table"].notna()
+    on_table = any_table.groupby([t["frame"], t["global_id"]]).transform("any")
+    queue = t[(t.sit_votes < 0) & (t.posture == "Standing") & (~on_table) & t.zone.notna() & (t.zone != "")]
+    # Kuyruk bölgesini birden çok kamera görüyorsa yalnız tek kamerada görünen kimlik sayılmaz: gerçek bekleyen en az iki
+    # kamerada görünür; tek kameralık kimlik uzak kameranın aynı kişiye açtığı ikinci kutudur (C_s01 cam10 karavan önü).
+    if len(queue_cameras(run)) > 1:
+        seen_in = t.groupby("global_id").camera.nunique()
+        queue = queue[queue.global_id.map(seen_in) > 1]
     kind = queue.zone.iloc[0] if len(queue) else "kuyruk"
     rows = []
     for gid, g in queue.groupby("global_id"):
-        for s, e, d in sessions(g.frame.unique(), durations, times, gap):
+        for s, e, d, _ in session_runs(g.frame.unique(), durations, times, gap):
             if d < min_wait:
                 continue
-            rows.append(dict(global_id=gid, baslangic_sn=round(s, 1), bitis_sn=round(e, 1), sure_sn=round(d, 1),
-                             kesik=s <= start + 1e-6 or e >= end - 1e-6))
-    kuyruk = pd.DataFrame(rows, columns=["global_id", "baslangic_sn", "bitis_sn", "sure_sn", "kesik"])
+            rows.append(dict(global_id=int(gid), baslangic_sn=round(s, 1), bitis_sn=round(e, 1), sure_sn=round(d, 1),
+                             kesik=bool(s <= start + 1e-6 or e >= end - 1e-6)))
+    kuyruk = pd.DataFrame(rows, columns=KUYRUK_COLS)
     kuyruk.to_csv(out / "kuyruk.csv", index=False)
 
     lines = [f"# {name or run.name}: masa ve kuyruk istatistikleri", "",

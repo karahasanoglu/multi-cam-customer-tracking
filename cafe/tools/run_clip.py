@@ -1,7 +1,7 @@
 """Yeni bir video kesitini tek komutla işler: arka plan, referans sekansa eşleme, kalibrasyon ve masa bölgesi aktarımı,
 çok kameralı takip. Aynı mekân ve yalnız dönmüş kameralar için kod değişikliği gerekmez.
 
-    venv\\Scripts\\python.exe cafe/tools/run_clip.py --input <klasör> --name <ad> [--reference E_s01]
+    venv\\Scripts\\python.exe -m cafe.tools.run_clip --input <klasör> --name <ad> [--reference D_s01]
 
 Girdi klasörü: kamera başına bir video, `camNN*.mp4` ya da `camNN/video.mp4` (kamera numarası addan okunur).
 Videolar baştan senkron varsayılır; en kısa videoda durulur.
@@ -53,7 +53,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--input", type=Path, required=True)
     p.add_argument("--name", required=True, help="kesit adı (çıktı ve ara dosya adlarında)")
-    p.add_argument("--reference", default="E_s01", help="kalibre edilmiş referans sekans")
+    p.add_argument("--reference", default="D_s01", help="kalibre edilmiş referans sekans")
     a = p.parse_args()
     videos = find_videos(a.input)
     if len(videos) < 2:
@@ -85,12 +85,13 @@ def main():
                                                     ("inliers", "residual_px", "shift_px", "rotation_spread") if key in entry))
     if not passed:
         raise SystemExit("Hiçbir kamera referans sekansa eşlenemedi: yeni mekân ya da kameralar taşınmış; "
-                         "bir kerelik kalibrasyon gerekli (docs/landmark_rehberi.md).")
+                         "bir kerelik kalibrasyon gerekli (bkz. README.md Kalibrasyon bölümü).")
     failed = sorted(set(videos) - set(passed))
     if failed:
         print(f"UYARI: {', '.join(f'cam{c}' for c in failed)} referans sekansa eşlenemedi, takibe alınmadı.")
-    config.seq_config(a.reference, "cameras").parent.parent.joinpath(a.name).mkdir(parents=True, exist_ok=True)
-    config.seq_config(a.name, "transfer").write_text(json.dumps(
+    transfer_path = config.seq_config(a.name, "transfer")
+    transfer_path.parent.mkdir(parents=True, exist_ok=True)
+    transfer_path.write_text(json.dumps(
         {"sequence": a.name, "reference": a.reference, "k": k, "cameras": {str(c): v for c, v in passed.items()}},
         indent=1), encoding="utf-8")
     angles = transfer(a.name, a.reference)
@@ -105,7 +106,7 @@ def main():
     if len(cams) < 2:
         raise SystemExit("Geometrisi doğrulanan en az iki kamera gerekli.")
     args = argparse.Namespace(seq=a.name, cams=cams, cameras=None, tables=None, videos=[videos[c] for c in cams], tag=None,
-                              lag=25, reid=None)
+                              lag=25, reid=None, online=False)
     run_multicam.run(args)
     target = config.OUT_DIR / "multicam" / "_".join([a.name, *(f"cam{c:02d}" for c in cams)])
     meta = json.loads((target / "run.json").read_text(encoding="utf-8"))

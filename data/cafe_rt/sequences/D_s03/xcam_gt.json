@@ -1,0 +1,25 @@
+{
+ "sequence": "D_s03",
+ "note": "Cross-camera identity of gt_fixed tracks (3D-agreement clustering + visual check). 'split': GT tracks whose identity changes inside the track (GT id swap), as [first_frame, last_frame, person or null].",
+ "people": {
+  "P1":  {"13": [9],      "14": [11, 13], "15": [8, 14]},
+  "P2":  {"13": [1],      "14": [10, 17], "15": [3],      "16": [1]},
+  "P3":  {"13": [8],      "14": [1],      "15": [11, 15], "16": [10]},
+  "P4":  {"13": [10],     "14": [5, 12],  "15": [7],      "16": [7]},
+  "P5":  {"13": [2],      "14": [8],      "15": [2],      "16": [3]},
+  "P6":  {"13": [4],      "14": [6],      "15": [4],      "16": [5]},
+  "P7":  {"13": [5],      "14": [7],      "15": [5],      "16": [4]},
+  "P8":  {"13": [6],      "14": [3],      "15": [10],     "16": [9]},
+  "P9":  {"13": [7],      "14": [2],      "15": [9],      "16": [8]},
+  "P10": {"13": [11, 13], "14": [4, 15],  "15": [6]},
+  "P11": {"13": [3],      "14": [9],      "15": [1],      "16": [2]}
+ },
+ "split": {
+  "16": {"6":  [[1, 117, "P1"], [118, 309, "P3"]],
+         "11": [[115, 117, "P3"], [118, 309, "P1"]]}
+ },
+ "labels": {"P1": "blue over-shirt woman", "P2": "black jacket, white tee", "P3": "red", "P4": "plaid",
+            "P5": "patagonia", "P6": "academy (navy tee, bleached bun)", "P7": "black shirt with print, black mask",
+            "P8": "STARTER tee", "P9": "navy", "P10": "counter woman (staff)", "P11": "grey vest, white top"},
+ "ignore": {}
+}

@@ -123,7 +123,7 @@ def main():
     zf = zipfile.ZipFile(a.zip)
     gt = read_gt(zf, set(todo))
     names = set(zf.namelist())
-    model = YOLO(str(config.POSE_MODEL))
+    model = YOLO(str(config.ACTIVITY_POSE_MODEL))
     start, n_frames, n_matched, n_rows = time.time(), 0, 0, 0
     for i, (cam, clip) in enumerate(todo, 1):
         poses = run_pose(model, zf, names, cam, clip, sorted(gt[(cam, clip)]))

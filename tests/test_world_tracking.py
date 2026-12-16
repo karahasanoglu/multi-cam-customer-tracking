@@ -1,10 +1,9 @@
 import unittest
-from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
 from cafe.multicam.camera_model import Camera
+from cafe.multicam.geometry import to_plane
 from cafe.multicam.world_tracking import Observation, WorldTracker
 
 
@@ -15,7 +14,7 @@ def look_at(centre, target=(0., 0., 1.)):
 
 
 CAMS = {1: look_at((0., -4., 2.5)), 2: look_at((4., 0., 2.5))}
-P = {c: m.K @ np.column_stack([m.R, -m.R @ m.C]) for c, m in CAMS.items()}
+P = {c: m.P for c, m in CAMS.items()}
 
 
 def embedding(k):
@@ -131,6 +130,46 @@ class WorldTrackerTests(unittest.TestCase):
         self.assertEqual(out[1], [gb, ga])
         self.assertEqual({r["old"] for r in tr.relabels}, {ga, gb})
 
+    def test_a_swap_back_is_not_undone_when_the_other_one_has_left_too(self):
+        tr = WorldTracker([1], P, 5.0)
+        places = {1: (-2, 0), 2: (0, 2), 3: (2, 0)}
+        for _ in range(5):  # alone, outside the queue
+            out = step(tr, {1: [person(1, k, places[k], look=k) for k in (1, 2, 3)]})
+        for _ in range(5):  # in the queue the local tracker swaps locals 2 and 3
+            tr.update({1: [person(1, 1, (-.4, 0), look=1), person(1, 2, (0, .3), look=3),
+                           person(1, 3, (.4, 0), look=2)]}, queue={1: {1, 2, 3}})
+        for _ in range(8):  # all three leave together
+            out = step(tr, {1: [person(1, 1, places[1], look=1), person(1, 2, places[2], look=3),
+                                person(1, 3, places[3], look=2)]})
+        self.assertEqual(out[1], {1: 1, 2: 3, 3: 2})
+        self.assertEqual(len(tr.relabels), 2)
+
+    def test_a_leaver_swapped_onto_someone_still_inside_stays_in_the_queue(self):
+        tr = WorldTracker([1], P, 5.0)
+        for _ in range(5):  # alone, outside the queue
+            out = step(tr, {1: [person(1, 1, (-2, 0), look=1), person(1, 2, (2, 0), look=2)]})
+        ga, gb = out[1][1], out[1][2]
+        for _ in range(5):  # in the queue the local tracker swaps them
+            tr.update({1: [person(1, 1, (-.3, 0), look=2), person(1, 2, (.3, 0), look=1)]}, queue={1: {1, 2}})
+        for _ in range(7):  # local 1 (now the second person) leaves; local 2 (the first person) is still inside
+            out = tr.update({1: [person(1, 1, (-2, 0), look=2), person(1, 2, (.3, 0), look=1)]}, queue={1: {2}})
+        self.assertEqual(out[1], [gb, ga])
+        self.assertIsNotNone(tr.tracks[ga].queue)
+        self.assertTrue(tr.tracks[ga].queue["inside"])
+
+    def test_people_still_in_the_queue_are_not_relabelled_from_their_look_inside(self):
+        tr = WorldTracker([1], P, 5.0)
+        places = {1: (-2, 0), 2: (0, 2), 3: (2, 0)}
+        for _ in range(5):  # alone, outside the queue
+            out = step(tr, {1: [person(1, k, places[k], look=k) for k in (1, 2, 3)]})
+        for _ in range(5):  # in the queue: locals 2 and 3 look like each other's person (hidden, mixed boxes)
+            tr.update({1: [person(1, 1, (-.4, 0), look=1), person(1, 2, (0, .3), look=3),
+                           person(1, 3, (.4, 0), look=2)]}, queue={1: {1, 2, 3}})
+        for _ in range(7):  # only local 1 leaves the queue; 2 and 3 are still inside
+            tr.update({1: [person(1, 1, (-2, 0), look=1), person(1, 2, (0, .3), look=3),
+                           person(1, 3, (.4, 0), look=2)]}, queue={1: {2, 3}})
+        self.assertEqual(tr.relabels, [])
+
     def _shown_together(self, frames):
         """Two tracks of one person (camera 1, camera 2) after camera 1 has shown both in the same frames."""
         tr = self.tracker()
@@ -148,7 +187,18 @@ class WorldTrackerTests(unittest.TestCase):
     def test_tracks_shown_together_for_several_frames_stay_apart(self):
         self.assertFalse(self._shown_together(2))
 
-    def test_a_merged_id_resolves_to_the_older_one(self):
+    def test_the_id_seen_in_more_camera_frames_survives_a_merge(self):
+        tr = self.tracker()
+        brief = step(tr, {1: [person(1, 1, (0, 0), look=0)], 2: []})[1][1]
+        steady = step(tr, {1: [], 2: [person(2, 5, (0, 0), look=3)]})[2][5]
+        for _ in range(5):  # camera 2 keeps the person alone; camera 1 has lost them
+            step(tr, {1: [], 2: [person(2, 5, (0, 0), look=3)]})
+        for _ in range(4):
+            step(tr, {1: [person(1, 1, (0, 0), look=0)], 2: [person(2, 5, (0, 0), look=3)]})
+        self.assertNotEqual(brief, steady)
+        self.assertEqual(tr.resolve(brief), steady)
+
+    def test_on_a_tie_a_merged_id_resolves_to_the_older_one(self):
         tr = self.tracker()
         first = step(tr, {1: [person(1, 1, (0, 0), look=0)], 2: []})[1][1]
         # Looks unlike the track (another light, another side): a new track, until the views agree in 3D.
@@ -157,6 +207,33 @@ class WorldTrackerTests(unittest.TestCase):
         for _ in range(4):
             step(tr, {1: [person(1, 1, (0, 0), look=0)], 2: [person(2, 5, (0, 0), look=3)]})
         self.assertEqual(tr.resolve(second), first)
+
+    def test_to_plane_rejects_behind_camera_and_singular_plane(self):
+        # Level camera at z=1.4: pixel above horizon maps behind camera on z=0, and z=1.4 is singular.
+        cam = Camera(700.0, 0.0, np.array([[1., 0., 0.], [0., 0., -1.], [0., 1., 0.]]),
+                     np.array([0., 0., 1.4]), (1920, 1080))
+        self.assertIsNone(to_plane(cam.P, np.array([960.0, 100.0]), 0.0))
+        self.assertIsNone(to_plane(cam.P, np.array([960.0, 540.0]), 1.4))
+        # Pixel below horizon lands in front of camera on z=0.
+        xy = to_plane(cam.P, np.array([960.0, 800.0]), 0.0)
+        self.assertIsNotNone(xy)
+        self.assertGreater(float(cam.depth(np.array([[xy[0], xy[1], 0.0]]))[0]), 0.0)
+
+    def test_queue_swap_still_recovers_after_track_merge(self):
+        tr = self.tracker()
+        for _ in range(30):
+            tr.update({1: [], 2: [person(2, 9, (-1.5, 0), look=2)]})
+        for _ in range(4):
+            tr.update({1: [person(1, 1, (0, 0), look=0), person(1, 2, (1.5, 0), look=1)],
+                       2: [person(2, 9, (-1.5, 0), look=2)]})
+        for _ in range(3):
+            tr.update({1: [person(1, 1, (.3, 0), look=0), person(1, 2, (-.3, 0), look=1)],
+                       2: [person(2, 9, (-1.5, 0), look=2)]}, queue={1: {1, 2}})
+        for _ in range(6):
+            tr.update({1: [person(1, 1, (-1.5, 0), look=1), person(1, 2, (1.5, 0), look=0)],
+                       2: [person(2, 9, (-1.5, 0), look=1)]}, queue={1: set()})
+        self.assertTrue(tr.merges)
+        self.assertTrue(tr.relabels)
 
 
 if __name__ == "__main__":

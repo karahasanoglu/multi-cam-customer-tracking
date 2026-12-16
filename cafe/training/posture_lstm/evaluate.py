@@ -27,7 +27,7 @@ def track_groups(t):
         return ["Aktivite"]
     if t["source"] == "Individual":
         return ["Individual", "Individual zor" if not t["prelabel"] else "Individual ön etiketli",
-                "Individual E" if t["cam"] >= 13 else "Individual F"]
+                "Individual D" if t["cam"] >= 13 else "Individual B"]
     return ["Fighting/Selfie", "Fighting/Selfie zor" if not t["prelabel"] else "Fighting/Selfie ön etiketli"]
 
 
@@ -80,7 +80,8 @@ def lag(preds, target, start):
 def main():
     args = parse_args()
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    tracks = pickle.load(open(config.POSTURE_LSTM_DATA / "eval.pkl", "rb"))
+    with open(config.POSTURE_LSTM_DATA / "eval.pkl", "rb") as f:
+        tracks = pickle.load(f)
     xs = [features(t["boxes"], t["kpts"], t["matched"]) for t in tracks]
     pairs = switch_pairs(tracks, random.Random(args.seed))
 
@@ -106,7 +107,7 @@ def main():
     titles = {"etiketli kare": "Etiketlenen karede doğruluk (elle etiketlenen kırpmanın karesi)",
               "tüm kareler": "Tüm karelerde doğruluk (track etiketi tüm karelere yayılmış)",
               "değişim": "100 karede etiket değişimi (düşük = daha az titreme)"}
-    order = ["Individual", "Individual ön etiketli", "Individual zor", "Individual E", "Individual F",
+    order = ["Individual", "Individual ön etiketli", "Individual zor", "Individual D", "Individual B",
              "Fighting/Selfie", "Fighting/Selfie ön etiketli", "Fighting/Selfie zor", "Aktivite", "Tümü",
              "Sitting bacak görünmüyor", "Sitting alt kenarda", "Standing bacak görünmüyor", "Standing alt kenarda"]
     print(f"LSTM: {'histerezissiz' if args.raw else 'histerezisli (pipeline gibi)'}")

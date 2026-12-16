@@ -81,6 +81,8 @@ def focal(v1, v2, centre):
 def triplet(vps, segs, centre):
     """Dikey kaçış noktası: kameralar aşağı baktığı için görüntünün altında; oradaki en güçlü küme (yoksa parçaları
     en dik olan). Yataylar: üç f değeri en tutarlı olan çift."""
+    if len(vps) < 3:
+        return None, [np.nan] * 3
     below = [i for i, (v, _) in enumerate(vps) if abs(v[2]) > 1e-9 and v[1] / v[2] > 2 * centre[1]]
     steep = [np.mean(np.abs(segs[idx, 1, 1] - segs[idx, 0, 1]) / np.linalg.norm(segs[idx, 1] - segs[idx, 0], axis=1))
              for _, idx in vps]
@@ -110,7 +112,7 @@ def directions(vps, f, centre):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--seq", default="E_s01")
+    p.add_argument("--seq", default="D_s01")
     p.add_argument("--cams", type=int, nargs="+", default=[13, 14, 15, 16])
     p.add_argument("--k0", type=float, default=-0.34, help="parça tespiti için düzeltme katsayısı")
     p.add_argument("--ks", type=float, nargs="+", default=[round(x, 2) for x in np.arange(-.50, -.149, .04)])

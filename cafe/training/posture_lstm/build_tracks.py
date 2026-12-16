@@ -30,11 +30,12 @@ def read_gt(zf, cams):
     """(cam, clip) -> frame -> [(box, class)]"""
     clips = defaultdict(lambda: defaultdict(list))
     cams = set(cams)
-    for line in zf.open(GT_NAME):
-        cam, clip, frame, x1, y1, x2, y2, _, cls = line.split()
-        cam = int(cam)
-        if cam in cams:
-            clips[(cam, int(clip))][int(frame)].append(([float(x1), float(y1), float(x2), float(y2)], int(cls)))
+    with zf.open(GT_NAME) as f:
+        for line in f:
+            cam, clip, frame, x1, y1, x2, y2, _, cls = line.split()
+            cam = int(cam)
+            if cam in cams:
+                clips[(cam, int(clip))][int(frame)].append(([float(x1), float(y1), float(x2), float(y2)], int(cls)))
     return clips
 
 
@@ -93,12 +94,12 @@ def manual_labels(split):
     kullanılır, eval'de sadece elle verilen etiket."""
     out = defaultdict(list)
     for name in SAMPLES[split]:
-        rows = csv.DictReader(open(config.POSTURE_LABELS / name / "samples.csv", newline="", encoding="utf-8"))
-        for r in rows:
-            label = r["label"] or (r["prelabel"] if split == "train" else "")
-            if label in ("Sitting", "Standing"):
-                box = [float(r[k]) for k in ("x1", "y1", "x2", "y2")]
-                out[(int(r["cam"]), int(r["clip"]))].append((int(r["frame"]), box, label, r["prelabel"], r["source"]))
+        with open(config.POSTURE_LABELS / name / "samples.csv", newline="", encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                label = r["label"] or (r["prelabel"] if split == "train" else "")
+                if label in ("Sitting", "Standing"):
+                    box = [float(r[k]) for k in ("x1", "y1", "x2", "y2")]
+                    out[(int(r["cam"]), int(r["clip"]))].append((int(r["frame"]), box, label, r["prelabel"], r["source"]))
     return out
 
 
@@ -163,29 +164,29 @@ def attach_pose(track, poses):
 
 def main():
     args = parse_args()
-    zf = zipfile.ZipFile(args.zip)
     manual = manual_labels(args.split)
     print(f"Elle etiketli klip: {len(manual)}. GT okunuyor...")
-    clips = read_gt(zf, CAMS[args.split])
-    pose = YOLO(str(config.POSE_MODEL))
-
+    pose = YOLO(str(config.BASE_POSE_MODEL))
     out, start = [], time.time()
     keys = sorted(manual)
-    for n, key in enumerate(keys, 1):
-        cam, clip = key
-        tracks = labeled_tracks(clips[key], manual[key])
-        if not tracks:
-            continue
-        poses = run_pose(pose, zf, cam, clip, sorted({f for t in tracks for f in t["frames"]}))
-        for t in tracks:
-            attach_pose(t, poses)
-            out.append(dict(t, cam=cam, clip=clip))
-        if n % 50 == 0:
-            print(f"  {n}/{len(keys)} klip, {len(out)} track, {time.time() - start:.0f} sn")
+    with zipfile.ZipFile(args.zip) as zf:
+        clips = read_gt(zf, CAMS[args.split])
+        for n, key in enumerate(keys, 1):
+            cam, clip = key
+            tracks = labeled_tracks(clips[key], manual[key])
+            if not tracks:
+                continue
+            poses = run_pose(pose, zf, cam, clip, sorted({f for t in tracks for f in t["frames"]}))
+            for t in tracks:
+                attach_pose(t, poses)
+                out.append(dict(t, cam=cam, clip=clip))
+            if n % 50 == 0:
+                print(f"  {n}/{len(keys)} klip, {len(out)} track, {time.time() - start:.0f} sn")
 
     path = config.POSTURE_LSTM_DATA / f"{args.split}.pkl"
     path.parent.mkdir(exist_ok=True)
-    pickle.dump(out, open(path, "wb"))
+    with open(path, "wb") as f:
+        pickle.dump(out, f)
     by = defaultdict(int)
     for t in out:
         by[(t["source"], t["label"])] += 1

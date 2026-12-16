@@ -21,7 +21,7 @@ from cafe.tracking.runtime_io import open_csv, open_source, publish, staging_dir
 
 def parse_args():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--seq", default="F_s01")
+    parser.add_argument("--seq", default="B_s01")
     parser.add_argument("--cam", type=int, default=5)
     parser.add_argument("--video", help="veri seti yerine bir video dosyası işle")
     parser.add_argument("--zones", type=Path, help="video için bölge JSON dosyası")
@@ -43,8 +43,9 @@ def detect(model, frame, imgsz, device, areas):
 class Tracker:
     """Deep OC-SORT (OSNet görünüş vektörleriyle) ve ardından kaybolan track'leri yeniden bağlayan Relinker."""
 
-    def __init__(self, fps):
-        cfg = yaml.safe_load(config.DEEPOCSORT.read_text())
+    def __init__(self, fps, settings=None):
+        """settings: Deep OC-SORT ve Relinker ayar dosyası (varsayılan config.DEEPOCSORT)."""
+        cfg = yaml.safe_load(Path(settings or config.DEEPOCSORT).read_text(encoding="utf-8"))
         tracker_cfg = dict(cfg["tracker"])
         tracker_cfg["max_age"] = max(1, round(tracker_cfg.pop("max_age_sec") * fps))
         self.tracker = DeepOcSort(DeepOcSortConfig(**tracker_cfg))
@@ -81,14 +82,25 @@ class Scene:
         self.staff, self.last = set(), {}
 
     def remap(self, merges, expired):
-        for old, new in merges.items():
+        def root(tid):
+            visited = set()
+            while tid in merges and tid not in visited:
+                visited.add(tid)
+                tid = merges[tid]
+            return tid
+
+        resolved = {old: root(new) for old, new in merges.items()}
+        for old, new in resolved.items():
+            if old == new:
+                continue
             self.seen[new] += self.seen[old]
             self.in_staff[new] += self.in_staff[old]
             if old in self.staff:
                 self.staff.add(new)
             if old in self.tables and (new not in self.tables or self.tables[old].table is not None):
                 self.tables[new] = self.tables[old]
-        for tid in set(merges) | expired:
+        drop = {old for old, new in resolved.items() if old != new} | set(expired)
+        for tid in drop:
             self.staff.discard(tid)
             for states in (self.seen, self.in_staff, self.tables, self.last):
                 states.pop(tid, None)
@@ -100,10 +112,15 @@ class Scene:
             raw, confidence, override, posture = decision
             self.seen[tid] += 1
             self.in_staff[tid] += zones.is_staff(self.areas, box)
+            # Personel kararı izin bütününe göre sürekli yeniden verilir: kasaya kısa uğrayıp masaya oturan müşteri
+            # oranı düşünce personel olmaktan çıkar.
+            was_staff = tid in self.staff
             if (self.in_staff[tid] >= config.STAFF_MIN_FRAMES
                     and self.in_staff[tid] >= self.seen[tid] * config.STAFF_MIN_RATIO):
                 self.staff.add(tid)
-            recheck = tid in merges.values() or idx - self.last.get(tid, idx) > 1
+            else:
+                self.staff.discard(tid)
+            recheck = tid in merges.values() or idx - self.last.get(tid, idx) > 1 or was_staff != (tid in self.staff)
             self.last[tid] = idx
             table = None if tid in self.staff else self.tables[tid](self.areas, box, kp, posture, recheck)
             state = "Personel" if tid in self.staff else ("At table" if table else posture)
@@ -142,7 +159,7 @@ def run(pipeline, make_step):
                         fps=fps, image_size=size, device=str(device), imgsz=args.imgsz,
                         zones=str(zone_path) if zone_path else None, debug_decisions=args.debug_decisions,
                         models=[str(p) for p in (config.POSE_MODEL, config.REID_MODEL, config.POSTURE_LSTM_MODEL)],
-                        tracker=yaml.safe_load(config.DEEPOCSORT.read_text()),
+                        tracker=yaml.safe_load(config.DEEPOCSORT.read_text(encoding="utf-8")),
                         settings={k: v for k, v in vars(config).items() if k.isupper() and isinstance(v, (int, float))})
         write_metadata(folder, metadata)
         inference = 0.0

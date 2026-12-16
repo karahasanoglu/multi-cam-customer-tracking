@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 
 from cafe import config
+from cafe.multicam.camera_model import load_cameras
 from cafe.multicam.lens import undistort_points
 
 OUT = config.OUT_DIR / "calibration"
@@ -82,9 +83,15 @@ def register(image, reference, k):
 def seqreg(args):
     """Kameralar sekanslar arasında yalnız dönmüş; bir sekansın düzeltilmiş pikselleri referans sekansa tek bir
     homografiyle taşınır (SIFT + MAGSAC). Kalibrasyonu başka sekansa aktarmak için scenes/<mekân>/<seq>/transfer.json."""
-    result = {"sequence": args.seq, "reference": args.reference, "k": args.k, "cameras": {}}
+    k = args.k
+    if k is None:
+        cam_path = config.seq_config(args.reference, "cameras")
+        k = float(next(iter(load_cameras(cam_path).values())).k) if cam_path.is_file() else -0.38
+    result = {"sequence": args.seq, "reference": args.reference, "k": k, "cameras": {}}
     for cam in args.cams:
-        r = register(view(args.seq, cam), view(args.reference, cam), args.k)
+        r = register(view(args.seq, cam), view(args.reference, cam), k)
+        if r is None:
+            raise SystemExit(f"cam{cam}: {args.seq} ile referans {args.reference} arasında eşleşme bulunamadı")
         result["cameras"][str(cam)] = {key: r[key] for key in ("H", "inliers", "median_px")}
         print(f"cam{cam}: {r['inliers']}/{r['matches']} inlier, kayma {r['shift_px']:.1f} px, kalıntı medyan "
               f"{r['median_px']:.2f} px" + ("" if r["median_px"] <= 2 else "  (kapı 2 px KALDI)"))
@@ -98,17 +105,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("background", help="her 10. karenin medyanı")
-    p.add_argument("--seq", default="E_s01")
+    p.add_argument("--seq", default="D_s01")
     p.add_argument("--cams", type=int, nargs="+", required=True)
     p = sub.add_parser("sift", help="iki arka plan arasında epipolar nokta adayları")
-    p.add_argument("--seq", default="E_s01")
+    p.add_argument("--seq", default="D_s01")
     p.add_argument("--cams", type=int, nargs=2, required=True)
     p.add_argument("--out", type=Path, required=True)
     p = sub.add_parser("seqreg", help="sekansı referans sekansa taşıyan homografi (scenes/<mekân>/<seq>/transfer.json)")
     p.add_argument("--seq", required=True)
-    p.add_argument("--reference", default="E_s01")
+    p.add_argument("--reference", default="D_s01")
     p.add_argument("--cams", type=int, nargs="+", default=[13, 14, 15, 16])
-    p.add_argument("--k", type=float, default=-0.38, help="lens katsayısı (scenes/<mekân>/<seq>/lens_vp.json)")
+    p.add_argument("--k", type=float, default=None,
+                   help="lens katsayısı (varsayılan: referans cameras.json'dan okunur)")
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     {"background": background, "sift": sift, "seqreg": seqreg}[args.command](args)

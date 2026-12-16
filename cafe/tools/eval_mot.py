@@ -7,9 +7,10 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from cafe import config
+from cafe.multicam.geometry import iou_matrix as iou
 
-SEQS = [(s, c) for s in ("E_s01", "E_s02", "E_s03") for c in range(13, 17)] + \
-       [(s, c) for s in ("F_s01", "F_s02", "F_s03") for c in range(5, 9)]
+SEQS = [(s, c) for s in ("D_s01", "D_s02", "D_s03") for c in range(13, 17)] + \
+       [(s, c) for s in ("B_s01", "B_s02", "B_s03") for c in range(5, 9)]
 IOU_THR = 0.5
 
 
@@ -23,19 +24,11 @@ def parse_args():
 
 def read_boxes(path, frame_col, id_col, box):
     out = defaultdict(list)
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         rows = csv.reader(f) if frame_col == 0 else csv.DictReader(f)
         for r in rows:
             out[int(r[frame_col])].append((int(r[id_col]), box(r)))
     return out
-
-
-def iou(a, b):
-    x1 = np.maximum(a[:, None, 0], b[None, :, 0]); y1 = np.maximum(a[:, None, 1], b[None, :, 1])
-    x2 = np.minimum(a[:, None, 2], b[None, :, 2]); y2 = np.minimum(a[:, None, 3], b[None, :, 3])
-    inter = np.clip(x2 - x1, 0, None) * np.clip(y2 - y1, 0, None)
-    area = lambda x: (x[:, 2] - x[:, 0]) * (x[:, 3] - x[:, 1])
-    return inter / (area(a)[:, None] + area(b)[None] - inter + 1e-9)
 
 
 def score(gt, pred):
@@ -74,7 +67,7 @@ def metrics(s):
 def main():
     args = parse_args()
     out_dir = Path(args.dir)
-    totals = {"dev (E)": np.zeros(5), "test (F)": np.zeros(5)}
+    totals = {"dev (D)": np.zeros(5), "test (B)": np.zeros(5)}
     print(f"{'video':14s} {'IDF1':>6s} {'MOTA':>6s} {'IDSW':>5s}")
     for seq, cam in SEQS:
         path = out_dir / f"{seq}_cam{cam:02d}{args.suffix}" / "tracks.csv"
@@ -84,7 +77,7 @@ def main():
                         lambda r: [float(r[2]), float(r[3]), float(r[2]) + float(r[4]), float(r[3]) + float(r[5])])
         pred = read_boxes(path, "frame", "id", lambda r: [float(r[k]) for k in ("x1", "y1", "x2", "y2")])
         s = score(gt, pred)
-        totals["dev (E)" if seq.startswith("E") else "test (F)"] += s
+        totals["dev (D)" if seq.startswith("D") else "test (B)"] += s
         print(f"{seq}_cam{cam:02d}    {'{:6.3f} {:6.3f} {:5d}'.format(*metrics(s))}")
     for name, s in totals.items():
         if s[0]:

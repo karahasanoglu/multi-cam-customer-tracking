@@ -58,7 +58,7 @@ class PostureLSTM(nn.Module):
 
 
 def load_model(path, device):
-    ckpt = torch.load(path, map_location=device)
+    ckpt = torch.load(path, map_location=device, weights_only=True)
     model = PostureLSTM(**ckpt["config"]).to(device)
     model.load_state_dict(ckpt["state"])
     return model.eval()

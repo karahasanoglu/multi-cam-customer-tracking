@@ -10,12 +10,10 @@ from unittest.mock import Mock, patch
 import cv2
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
-from cafe.tracking import common
 from cafe import config
-from cafe.tracking import zones
+from cafe.tracking import common, zones
 from cafe.tracking.posture import TrackPosture, pose_features
-from cafe.tracking.reid import Relinker
+from cafe.tracking.reid import ReID, Relinker
 from cafe.tracking.runtime_io import open_source, publish, staging_directory
 
 
@@ -47,6 +45,23 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(see(45, 3, BOX)[0][-1], 2)
         scene.remap({}, {1, 3})
         self.assertFalse(scene.seen or scene.staff or scene.tables or scene.last)
+
+    def test_a_customer_who_waited_at_the_counter_stops_being_staff_at_a_table(self):
+        scene = common.Scene({"staff": [POLY], "table": {7: POLY + 500}}, 5)
+        rows = csv.writer(io.StringIO())
+
+        def see(frame, box):
+            people, _ = scene.update(frame, [box], [1], [.9], [KP], [SITTING], {}, set(), rows, None,
+                                     (frame, frame / 5))
+            return people[0] if people else None
+
+        for f in range(1, 11):
+            person = see(f, BOX)
+        self.assertEqual(person[2], "Personel")
+        for f in range(11, 40):
+            person = see(f, BOX + 500)
+        self.assertEqual(person[2], "At table")
+        self.assertEqual(person[-1], 7)
 
     def test_relink_collision_and_expiry(self):
         emb = np.array([1., 0.])
@@ -181,3 +196,53 @@ class RuntimeTests(unittest.TestCase):
                         common.run("pipeline", make_step)
                 failed.release.assert_called_once()
                 self.assertTrue((target / "previous").exists())
+
+    def test_reid_clamps_border_and_out_of_bounds_boxes(self):
+        import torch
+        r = ReID.__new__(ReID)
+        r.device = "cpu"
+        r.half = False
+        r.mean = torch.zeros(1, 3, 1, 1)
+        r.std = torch.ones(1, 3, 1, 1)
+        r.model = lambda x: torch.ones((x.shape[0], 512), dtype=torch.float32)
+        out = r(np.zeros((480, 640, 3), np.uint8),
+                np.array([[640., 10., 645., 100.], [10., 480., 50., 490.]], np.float32))
+        self.assertEqual(out.shape, (2, 512))
+        np.testing.assert_allclose(np.linalg.norm(out, axis=1), [1.0, 1.0], atol=1e-5)
+
+    def test_relinker_never_merges_tracks_that_coexisted(self):
+        emb = np.array([1.0, 0.0])
+        rk = Relinker(5, .7, 2., 4., 3, 5, 40, enabled=True)
+        ids1 = rk(1, [(1, BOX, emb), (2, BOX + [5, 0, 5, 0], emb)])
+        ids2 = rk(2, [(2, BOX + [5, 0, 5, 0], emb)])
+        self.assertEqual(ids1, [1, 2])
+        self.assertEqual(ids2, [2])
+        self.assertEqual(rk.merges, {})
+
+    def test_scene_remap_resolves_chained_merges(self):
+        sc = common.Scene({}, 5)
+        sc.seen.update({1: 10, 2: 5, 3: 2})
+        sc.in_staff.update({1: 8, 2: 3, 3: 1})
+        sc.staff.add(1)
+        sc.remap({2: 3, 1: 2}, set())
+        self.assertEqual(sc.seen[3], 17)
+        self.assertEqual(sc.in_staff[3], 12)
+        self.assertIn(3, sc.staff)
+        self.assertNotIn(1, sc.seen)
+        self.assertNotIn(2, sc.seen)
+
+    def test_counter_standing_and_table_state_leave_rules(self):
+        areas = {"counter": [POLY], "table": {1: POLY}}
+        hidden_legs = KP.copy()
+        visible_legs = KP.copy()
+        visible_legs[13:17, 2] = 0.9
+        self.assertEqual(common.counter_standing(areas, [BOX, BOX], [hidden_legs, visible_legs]), [True, False])
+        ts = zones.TableState(leave_frames=2)
+        self.assertEqual(ts(areas, BOX, KP, "Sitting"), 1)
+        # Standing in place stays at table until foot moves >= TABLE_LEAVE_MOVE * h
+        self.assertEqual(ts(areas, BOX, KP, "Standing"), 1)
+        self.assertIsNone(ts(areas, BOX + [100, 0, 100, 0], KP, "Standing"))
+        # Away from any table for leave_frames releases table even if still Sitting
+        self.assertEqual(ts(areas, BOX, KP, "Sitting"), 1)
+        self.assertEqual(ts(areas, BOX + 500, KP, "Sitting"), 1)
+        self.assertIsNone(ts(areas, BOX + 500, KP, "Sitting"))
