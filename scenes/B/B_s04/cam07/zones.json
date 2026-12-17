@@ -6,7 +6,7 @@
   1920,
   1080
  ],
- "note": "scenes/activity/annotations.json cam07_s4 dönüştürüldü; 4 köşeden fazla bölgeler alan kaybı en az olacak biçimde dörtgene indirildi (orig_points) Masa 8 kaldırıldı (2026-12-16, kullanıcı: yalnız iki kamerada görünüyor, masa yokmuş gibi davranılsın).",
+ "note": "scenes/activity/annotations.json cam07_s4 dönüştürüldü; 4 köşeden fazla bölgeler alan kaybı en az olacak biçimde dörtgene indirildi (orig_points) Masa 8 kaldırıldı (2026-12-16, kullanıcı: yalnız iki kamerada görünüyor, masa yokmuş gibi davranılsın). Ayna bölgesi B_s03 cam07'den eklendi (2026-12-17; kamera açısı aynı).",
  "zones": [
   {
    "type": "table",
@@ -261,6 +261,27 @@
     [
      572,
      534
+    ]
+   ]
+  },
+  {
+   "type": "mirror",
+   "points": [
+    [
+     0,
+     265
+    ],
+    [
+     212,
+     223
+    ],
+    [
+     267,
+     440
+    ],
+    [
+     4,
+     795
     ]
    ]
   }

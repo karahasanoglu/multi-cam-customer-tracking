@@ -38,7 +38,8 @@ def track(clip):
 
 
 def activity(folder):
-    from cafe.multicam import activity as act, table_stats
+    from cafe.multicam import activity as act, staff, table_stats
+    print("personel parçaları / ayna:", staff.refine(folder), flush=True)
     info = json.loads((folder / "run.json").read_text(encoding="utf-8"))
     table_stats.compute(folder, min_wait=act.QUEUE_MIN_SEC, name=folder.name)
     rows = act.predict(folder)

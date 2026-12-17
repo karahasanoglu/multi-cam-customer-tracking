@@ -6,7 +6,7 @@
   1920,
   1080
  ],
- "note": "scenes/activity/annotations.json cam06_s4 dönüştürüldü; 4 köşeden fazla bölgeler alan kaybı en az olacak biçimde dörtgene indirildi (orig_points)",
+ "note": "scenes/activity/annotations.json cam06_s4 dönüştürüldü; 4 köşeden fazla bölgeler alan kaybı en az olacak biçimde dörtgene indirildi (orig_points) Ayna bölgesi B_s03 cam06'dan eklendi (2026-12-17; kamera açısı aynı).",
  "zones": [
   {
    "type": "table",
@@ -243,6 +243,27 @@
     [
      1122,
      402
+    ]
+   ]
+  },
+  {
+   "type": "mirror",
+   "points": [
+    [
+     1456,
+     112
+    ],
+    [
+     1498,
+     -25
+    ],
+    [
+     1835,
+     0
+    ],
+    [
+     1742,
+     233
     ]
    ]
   }

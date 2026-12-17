@@ -126,14 +126,29 @@ def person_thumbs(out, seq, rows, size):
     return thumbs
 
 
+FRAGMENT_SEC = 60.0      # bu süreden kısa ve
+FRAGMENT_CONFIRMED = .1  # karelerinin bu oranından azında birden çok kamerada doğrulanmış kimlik parçadır
+
+
+def fragments(known, staff):
+    """Kişi listesine girmeyecek kimlik parçaları: tek kamerada kısa süre görülüp hiçbir kişiye bağlanamamış izler
+    (örtüşmede takipçinin ayırdığı iz, kalabalık sırada kopan iz, kenardan geçen yanlış tespit). Bütün klip boyunca
+    tek kamerada görülen kişi kalır."""
+    g = known[~known.global_id.isin(staff)].groupby("global_id")
+    confirmed = g.status.apply(lambda s: (s == "confirmed").mean())
+    span = g.time_sec.max() - g.time_sec.min()
+    return set(confirmed[(confirmed < FRAGMENT_CONFIRMED) & (span < FRAGMENT_SEC)].index.astype(int))
+
+
 def build(run, root=OUT):
     info = json.loads((run / "run.json").read_text(encoding="utf-8"))
     seq, cams = info["sequence"], info["cameras"]
     sizes = {int(c): s for c, s in json.loads((run / "evidence_meta.json").read_text(encoding="utf-8"))["sizes"].items()}
     out = root / "clips" / run.name
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir(parents=True)
+    out.mkdir(parents=True, exist_ok=True)
+    for f in out.iterdir():  # video.mp4 kalır: güncelse yeniden kodlanmaz (oynatılırken kilitli de olabilir)
+        if f.name != "video.mp4":
+            shutil.rmtree(f) if f.is_dir() else f.unlink()
 
     tracks = pd.read_csv(run / "tracks.csv")
     state = pd.read_csv(run / "stats" / "durum.csv")
@@ -149,6 +164,9 @@ def build(run, root=OUT):
     frames = times.index.to_numpy()
     duration = float(times.iloc[-1] + 1 / config.FPS)
     known = tracks[tracks.global_id.notna()].assign(global_id=lambda d: d.global_id.astype(int))
+    pieces = fragments(known, staff)
+    known = known[~known.global_id.isin(pieces)]
+    sittings, waits = sittings[~sittings.global_id.isin(pieces)], waits[~waits.global_id.isin(pieces)]
     guests = known[~known.global_id.isin(staff)]
 
     # kat planı: masa çokgenleri, kasa, kuyruk alanı, kameralar; kişilerin yumuşatılmış konumları
@@ -161,7 +179,7 @@ def build(run, root=OUT):
           zip(state.frame, state.global_id, state.durum, state.masa)}
     table_act = {}
     if act is not None:
-        a = act[act.table.notna() & (act.activity != "")].drop_duplicates(["frame", "table"])
+        a = act[act.table.notna() & act.activity.notna() & (act.activity != "")].drop_duplicates(["frame", "table"])
         table_act = {(int(f), int(t)): [k, None if pd.isna(p) else round(float(p), 2)]
                      for f, t, k, p in zip(a.frame, a.table, a.activity, a.prob)}
     all_tables = sorted(set(tables_csv.masa.astype(int)) | set(plan_tables))
@@ -185,7 +203,7 @@ def build(run, root=OUT):
     # masalar
     act_sec = {}
     if act is not None:
-        a = act[act.table.notna() & (act.activity != "")].drop_duplicates(["frame", "table"])
+        a = act[act.table.notna() & act.activity.notna() & (act.activity != "")].drop_duplicates(["frame", "table"])
         for t, g in a.groupby("table"):
             act_sec[int(t)] = (g.activity.value_counts() / config.FPS).round(1).to_dict()
     tables = []
@@ -240,7 +258,9 @@ def build(run, root=OUT):
 
     camera_images(out, info, sizes, int(frames[len(frames) // 2]))
     video = run / "activity.mp4" if (run / "activity.mp4").exists() else run / "grid.mp4"
-    to_h264(video, out / "video.mp4")
+    target = out / "video.mp4"
+    if not target.exists() or target.stat().st_mtime < video.stat().st_mtime:
+        to_h264(video, target)
 
     venue = seq.split("_")[0]
     data = {"id": run.name, "venue": venue, "venue_name": VENUES.get(venue, venue), "sequence": seq,
@@ -255,8 +275,21 @@ def build(run, root=OUT):
                          "En kısa oturuş (sn)": 5.0, "En kısa bekleme (sn)": 8.0 if act is not None else 3.0,
                          "Aktivite en kısa parça (sn)": 3.0, "Kimlik yöntemi": info.get("id_method"),
                          "Kameralar toplu çıkarım": config.BATCH_CAMERAS}}
-    (out / "data.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    # NaN geçerli JSON değil; tarayıcı dosyayı hiç okuyamaz
+    (out / "data.json").write_text(json.dumps(_clean(data), ensure_ascii=False, separators=(",", ":"), allow_nan=False),
+                                   encoding="utf-8")
     return data
+
+
+def _clean(x):
+    """İç içe yapıda NaN/inf -> None."""
+    if isinstance(x, float):
+        return x if np.isfinite(x) else None
+    if isinstance(x, dict):
+        return {k: _clean(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_clean(v) for v in x]
+    return x
 
 
 def index_entry(d):
@@ -266,9 +299,10 @@ def index_entry(d):
 
 def build_all(runs):
     """Verilen çıktı klasörlerinden dashboard'u baştan kurar (outputs/dashboard)."""
-    if (OUT / "clips").exists():
-        shutil.rmtree(OUT / "clips")
-    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "clips").mkdir(parents=True, exist_ok=True)
+    for old in (OUT / "clips").iterdir():  # artık listede olmayan kesitler
+        if old.name not in {r.name for r in runs}:
+            shutil.rmtree(old, ignore_errors=True)
     for f in STATIC.iterdir():
         shutil.copy(f, OUT / f.name)
     index = []

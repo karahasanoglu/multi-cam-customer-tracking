@@ -359,7 +359,7 @@ function buildPlan(box, geo, bounds){
   }
   g += `<g class="tables"></g><g class="people"></g></svg>`;
   box.innerHTML = g;
-  box._plan = {geo, X, Y, uid, tables: box.querySelector(".tables"), people: box.querySelector(".people"), dots: new Map()};
+  box._plan = {geo, X, Y, uid, bounds, tables: box.querySelector(".tables"), people: box.querySelector(".people"), dots: new Map()};
 }
 function updatePlan(box, occupied, acts, positions){
   const P = box._plan; if (!P) return;
@@ -372,7 +372,9 @@ function updatePlan(box, occupied, acts, positions){
   }
   P.tables.innerHTML = g;
   const seen = new Set();
+  const [bx0, by0, bx1, by1] = P.bounds;
   for (const [id, x, y, st] of positions) {
+    if (x < bx0 || x > bx1 || y < by0 || y > by1) continue;  // mekân dışına düşen (bozuk izdüşüm) konum çizilmez
     seen.add(id);
     let d = P.dots.get(id);
     if (!d) {
@@ -518,10 +520,7 @@ async function pollFinal(){
 buildSide($("rp-side"), "rp");
 function renderReplayStatic(){
   camSelector($("rp-cams"), D.cameras.map(c => c.cam), $("rp-vp"));
-  const pts = D.timeline.flatMap(x => x.pos.map(p => [p[1], p[2]]));
-  const xs = pts.map(p => p[0]).sort((a,b) => a-b), ys = pts.map(p => p[1]).sort((a,b) => a-b);
-  const q = (arr, k) => arr[Math.floor(k * (arr.length - 1))];
-  buildPlan($("rp-plan"), D.plan, D.plan ? planBounds(D.plan, pts.length ? [[q(xs,.02), q(ys,.02)], [q(xs,.98), q(ys,.98)]] : []) : null);
+  buildPlan($("rp-plan"), D.plan, D.plan ? planBounds(D.plan, []) : null);
   D.alerts = []; const start = D.times[0] || 0;
   D.periods.forEach(p => { if (p.baslangic_sn > start + .5) D.alerts.push({t: p.baslangic_sn, table: p.masa, kind: p.durum === "dolu" ? "full" : "empty"}); });
   D.alerts.sort((a,b) => a.t - b.t); D.alerts.forEach((a,i) => a.id = i);

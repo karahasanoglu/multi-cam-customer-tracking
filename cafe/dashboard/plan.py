@@ -48,17 +48,22 @@ def geometry(seq, cams, sizes):
     tables = {t: p for t, p in tables.items() if p is not None}
     if not tables:
         return None
-    counter = [p for p in (max(counter, key=lambda v: v[0])[1] if counter else []) if p is not None]
-    # kuyruk alanı: kameraların çizdiği alanlardan zeminde en küçüğü (geniş çizilmiş uzak görüş masaları da kapsıyor)
-    queue = [[p for p in polys if p is not None] for _, polys in queue]
-    queue = min((q for q in queue if q), key=lambda q: sum(cv2.contourArea(p.astype(np.float32)) for p in q), default=[])
-    pts = np.vstack(list(tables.values()) + counter + queue)
-    lo, hi = pts.min(0) - 1.2, pts.max(0) + 1.2
+    # kasa ve kuyruk alanı: kameraların izdüşümlerinden zeminde en küçüğü (uzaktan, ufka yakın görüşte çokgen şişer)
+    def smallest(views):
+        views = [[p for p in polys if p is not None] for _, polys in views]
+        return min((v for v in views if v), key=lambda v: sum(cv2.contourArea(p.astype(np.float32)) for p in v),
+                   default=[])
+    counter, queue = smallest(counter), smallest(queue)
+    # plan sınırı: masalar, kuyruk ve kameralar (mekânın köşelerindeler); kasa sınıra kırpılır
+    pts = np.vstack(list(tables.values()) + queue + [np.asarray(rig.cameras[c].C, float)[None, :2] for c in cams])
+    lo, hi = pts.min(0) - .6, pts.max(0) + .6
+    counter = [np.clip(p, lo, hi) for p in counter]
+    counter = [p for p in counter if cv2.contourArea(p.astype(np.float32)) > .05]
     cameras = {}
     for c in cams:
         m = rig.cameras[c]
         axis = np.asarray(m.R, float)[2][:2]
-        pos = np.clip(np.asarray(m.C, float)[:2], lo, hi)
+        pos = np.asarray(m.C, float)[:2]
         cameras[c] = {"pos": pos.round(3).tolist(), "dir": round(float(np.degrees(np.arctan2(axis[1], axis[0]))), 1)}
     r = lambda p: np.asarray(p).round(3).tolist()  # noqa: E731
     return {"tables": {int(t): r(p) for t, p in sorted(tables.items())}, "counter": [r(p) for p in counter],

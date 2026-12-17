@@ -204,3 +204,108 @@ def zone_observations(rows, seq, size=(1920, 1080)):
         if areas[c] and any(zones.overlap((x1, y1, x2, y2), p) >= config.STAFF_MIN_OVERLAP for p in areas[c]):
             out.add((c, int(l), int(f)))
     return out
+
+
+PIECE_FAR_M = 15.0  # aynı karelerde kesin parçaya medyan uzaklığı bundan fazla olan parça başka kişidir. Baş noktası
+                    # izdüşümü kasa arkasında 5-7 m yanılabiliyor (A cam01, C cam10: gerçek personel 4.7-6.9 m), müşteri
+                    # parçaları 27-110 m (B_s04); arada eşik yok, yalnız bu açık fark kullanılır
+PIECE_AT_COUNTER = 0.5  # personel parçası karelerinin en az bu oranında kasa / personel bölgesiyle örtüşür (ölçülen:
+                        # gerçek personel parçaları 0.95-1.0, kadraj kenarındaki müşteri 0.0); bölgesi olmayan kamerada bakılmaz
+HEAD_M = 1.6        # zemin konumu baş noktasından (bacaklar kasanın arkasında kapanır); ayakta kişinin baş yüksekliği
+
+
+def _like(evidence, c, local, frames, person):
+    """Parçanın o kameradaki temiz kırpıntılarının kayıttaki personele benzerliği; ölçülemiyorsa (az kırpıntı, kayıtta
+    o kameradan örnek yok) None."""
+    embs = [_unit(e) for f, e in evidence.clean.get((int(c), int(local)), []) if int(f) in frames]
+    if len(embs) < MIN_CLEAN or person is None or not any(str(int(c)) in x for x in person["samples"]):
+        return None
+    return score({int(c): (_unit(np.sum(embs, 0)), len(embs))}, person)[0]
+
+
+def refine(run):
+    """Personel kararını kamera parçası (kamera, yerel iz) başına doğrular ve aynadaki tespitleri atar; tracks.csv ve
+    run.json yerinde güncellenir. Kameralar arası birleştirme personelin kimliğine başka kameralardaki müşteri
+    parçalarını ya da aynadaki yansımayı bağlayabiliyor; kimlik personel olunca bunlar da personel görünüyordu.
+    Kesin parça: görünüşü kayıttaki personele en çok uyan parça (kayıtsız "kasa arkası" personelde en uzun parça).
+    Görünüşü o kamerada kayda uyan parça personel kalır. Diğer parça personelden ayrılır ve kendi kimliğini alır (müşteri): o kamerada görünüşü ölçülebiliyor ve kayda
+    uymuyorsa, o kameranın kasa / personel bölgesiyle karelerinin çoğunda örtüşmüyorsa ya da aynı karelerde zemin
+    konumu kesin parçadan PIECE_FAR_M'den uzaksa. Kasa arkası kuralına bakılmaz:
+    uzak kamerada kasanın önündeki müşteri de kasa arkasında görünüyor.
+    Merkezi ayna bölgesinde olan satırlar (çizimi sonradan eklenmiş ayna) silinir. Dönüş: rapor."""
+    from cafe.multicam import tracklet_ids
+    from cafe.multicam.camera_model import load_sequence_rig
+    run = Path(run)
+    info = json.loads((run / "run.json").read_text(encoding="utf-8"))
+    seq, cams = info["sequence"], info["cameras"]
+    sizes = {int(c): s for c, s in json.loads((run / "evidence_meta.json").read_text(encoding="utf-8"))["sizes"].items()}
+    areas = {c: zones.load(config.zones_path(seq, c), sizes[c]) for c in cams}
+    tracks = pd.read_csv(run / "tracks.csv")
+    boxes = tracks[["x1", "y1", "x2", "y2"]].to_numpy(float)
+    mirror = np.array([zones.in_mirror(areas[c], b) for c, b in zip(tracks.camera, boxes)], bool)
+    tracks = tracks[~mirror].reset_index(drop=True)
+    report = {"mirror_rows": int(mirror.sum()), "detached": []}
+
+    names = {int(g): v["name"] for g, v in (info.get("staff") or {}).items()}
+    # aynı personele eşleşen kimlikler tek kimlik olur (aynı kamerada aynı karede ikisi birden görünmüyorsa)
+    report["merged"] = []
+    for name in set(names.values()):
+        group = sorted((g for g, n in names.items() if n == name), key=lambda g: -(tracks.global_id == g).sum())
+        for g in group[1:]:
+            base = _cells(tracks, (tracks.global_id == group[0]).to_numpy())
+            mine = _cells(tracks, (tracks.global_id == g).to_numpy())
+            if len(base & mine) > 0.05 * max(1, min(len(base), len(mine))):
+                continue
+            tracks.loc[tracks.global_id == g, "global_id"] = group[0]
+            report["merged"].append([g, group[0]])
+            info["staff"].pop(str(g), None)
+            names.pop(g)
+    if names:
+        registry = load_registry(venue_of(seq))
+        people = {p["name"]: p for p in registry["people"]}
+        threshold = registry.get("threshold", THRESHOLD)
+        evidence = tracklet_ids.Evidence.load_run(run)
+        rig = load_sequence_rig(config.seq_config(seq, "cameras"), config.seq_config(seq, "tables"), seq, cams, sizes)
+        head = np.zeros((len(tracks), 2))
+        for c, idx in tracks.groupby("camera").groups.items():
+            r = tracks.loc[idx]
+            head[idx] = rig.cameras[int(c)].to_plan(np.c_[(r.x1 + r.x2) / 2, r.y1], HEAD_M)
+        tracks["_hx"], tracks["_hy"] = head[:, 0], head[:, 1]
+        next_id = int(tracks.global_id.max()) + 1
+        for g, name in names.items():
+            person = people.get(name)
+            pieces = dict(list(tracks[tracks.global_id == g].groupby(["camera", "local_id"])))
+            if not pieces:
+                continue
+            like = {k: _like(evidence, k[0], k[1], set(p.frame.astype(int)), person) for k, p in pieces.items()}
+            anchor = max(pieces, key=lambda k: (like[k] or 0.0, len(pieces[k])))
+            at = pieces[anchor].groupby("frame")[["_hx", "_hy"]].median()
+            for k, p in pieces.items():
+                if k == anchor or (like[k] is not None and like[k] >= threshold):
+                    continue  # görünüşü kayda uyan parça personeldir (uzak kamerada izdüşüm bozuk olabilir)
+                m = p.join(at, on="frame", rsuffix="_a").dropna(subset=["_hx_a"])
+                near = float(np.hypot(m._hx - m._hx_a, m._hy - m._hy_a).median()) if len(m) else np.nan
+                a = areas[int(k[0])]
+                counter = None
+                if a.get("counter") or a.get("staff"):
+                    counter = float(np.mean([zones.at_counter(a, b) or any(
+                        zones.overlap(b, q) >= config.STAFF_MIN_OVERLAP for q in a.get("staff", []))
+                        for b in p[["x1", "y1", "x2", "y2"]].to_numpy(float)]))
+                if not ((like[k] is not None and like[k] < threshold) or near > PIECE_FAR_M
+                        or (counter is not None and counter < PIECE_AT_COUNTER)):
+                    continue
+                tracks.loc[p.index, "global_id"] = next_id
+                report["detached"].append({"from": g, "to": next_id, "camera": int(k[0]), "local_id": int(k[1]),
+                                           "rows": len(p), "score": None if like[k] is None else round(like[k], 3),
+                                           "dist_m": round(near, 2) if np.isfinite(near) else None,
+                                           "at_counter": None if counter is None else round(counter, 2)})
+                next_id += 1
+        tracks = tracks.drop(columns=["_hx", "_hy"])
+        # ayrılan parça aynı karede başka kamerada da görünüyorsa kameralar arası doğrulanmıştır
+        new = tracks.global_id.isin([d["to"] for d in report["detached"]])
+        spread = tracks.groupby(["frame", "global_id"]).camera.transform("nunique")
+        tracks.loc[new, "status"] = np.where(spread[new] > 1, "confirmed", "single")
+    tracks.to_csv(run / "tracks.csv", index=False)
+    info["staff_refine"] = report
+    (run / "run.json").write_text(json.dumps(info, indent=1, ensure_ascii=False), encoding="utf-8")
+    return report

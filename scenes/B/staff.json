@@ -1036,16 +1036,7 @@
       0.05651,
       0.04499
      ]
-    }
-   ],
-   "sources": [
-    "outputs/multicam/B_s04_cam05_cam06_cam07_cam08_nh4_x35 G10",
-    "outputs/multicam/B_s05_cam05_cam06_cam07_cam08_nh_x35 G11 (cam6)"
-   ]
-  },
-  {
-   "name": "barista",
-   "samples": [
+    },
     {
      "5": [
       0.0,
@@ -1564,7 +1555,9 @@
     }
    ],
    "sources": [
-    "outputs/multicam/B_s04_cam05_cam06_cam07_cam08_nh4_x35 G12"
+    "outputs/multicam/B_s04_cam05_cam06_cam07_cam08_nh4_x35 G10",
+    "outputs/multicam/B_s05_cam05_cam06_cam07_cam08_nh_x35 G11 (cam6)",
+    "outputs/multicam/B_s04_cam05_cam06_cam07_cam08_nh4_x35 G12 (eski kayıt adı: barista; aynı kişi, 2026-12-17)"
    ]
   }
  ]
