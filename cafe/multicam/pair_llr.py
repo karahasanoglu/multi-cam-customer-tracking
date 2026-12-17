@@ -2,7 +2,7 @@
 
 Kenar ağırlığı, iki düğümün (yerel iz parçası) aynı kişi olma log-oranıdır; kümeleme (GAEC) bunların küme içi
 toplamını büyütür. Lojistik model (cafe/multicam/pair_model.json) bu oranı kameralar arası GT'den öğreniyordu; burada her
-kesit, kendi verisinden ve hiçbir etiket görmeden (ARCHITECTURE_PLAN §4.1) şu ayrıştırmayla tartılır:
+kesit, kendi verisinden ve hiçbir etiket görmeden şu ayrıştırmayla tartılır:
 
     w(a, b) = BIAS + önsel(k) + BETA_GEO · n / (n + GEO_HALF) · LLR_geo(uyum - çelişki) + BETA_APP · LLR_app(cos)
 

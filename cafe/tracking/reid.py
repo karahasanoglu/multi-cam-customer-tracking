@@ -35,23 +35,38 @@ class ReID:
         self.mean = torch.tensor([0.485, 0.456, 0.406], device=self.device).view(1, 3, 1, 1)
         self.std = torch.tensor([0.229, 0.224, 0.225], device=self.device).view(1, 3, 1, 1)
 
-    @torch.no_grad()
-    def __call__(self, frame, boxes):
-        if len(boxes) == 0:
-            return np.zeros((0, 512), np.float32)
-        image = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        h, w = image.shape[:2]
+    @staticmethod
+    def _crops(frame, boxes):
+        h, w = frame.shape[:2]
         crops = []
         for x1, y1, x2, y2 in boxes[:, :4]:
             x1 = min(int(max(0, x1)), max(0, w - 2))
             y1 = min(int(max(0, y1)), max(0, h - 2))
             x2 = int(min(w, max(x2, x1 + 2)))
             y2 = int(min(h, max(y2, y1 + 2)))
-            crops.append(cv2.resize(image[y1:y2, x1:x2], (128, 256)))
+            crops.append(cv2.cvtColor(cv2.resize(frame[y1:y2, x1:x2], (128, 256)), cv2.COLOR_BGR2RGB))
+        return crops
+
+    @torch.no_grad()
+    def _embed(self, crops):
         x = torch.from_numpy(np.stack(crops)).to(self.device).permute(0, 3, 1, 2).float().div(255)
         x = (x - self.mean) / self.std
         x = self.model(x.half() if self.half else x).float()
         return F.normalize(x, dim=1).cpu().numpy()
+
+    def __call__(self, frame, boxes):
+        if len(boxes) == 0:
+            return np.zeros((0, 512), np.float32)
+        return self._embed(self._crops(frame, boxes))
+
+    def many(self, frames, boxes):
+        """__call__ for several frames (one per camera) in one forward pass: [(N_i, 512)]."""
+        crops = [self._crops(f, b) if len(b) else [] for f, b in zip(frames, boxes)]
+        sizes = [len(c) for c in crops]
+        if not sum(sizes):
+            return [np.zeros((0, 512), np.float32) for _ in sizes]
+        emb = self._embed([c for cs in crops for c in cs])
+        return np.split(emb, np.cumsum(sizes)[:-1])
 
 
 class Relinker:

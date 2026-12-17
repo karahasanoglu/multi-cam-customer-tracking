@@ -5,42 +5,26 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # Veri (Cafe_Dataset.zip'ten üretilir, git dışı)
 DATA_DIR = ROOT / "data" / "cafe_rt" / "sequences"  # çok kameralı sekanslar: kareler, GT, clip_map.csv
-ACTIVITY_DATA = ROOT / "data" / "activity"  # aktivite: pose cache, 5 fps, özellikler, pencereler, tracked
-POSTURE_LSTM_DATA = ROOT / "data" / "posture_lstm"
-REID_CROPS = ROOT / "data" / "reid_crops"
 
 # Elle hazırlananlar (git'te)
-SCENES = ROOT / "scenes"  # mekân geometrisi: bölgeler, masalar, kamera modelleri
-ACTIVITY_ZONES = SCENES / "activity" / "annotations.json"  # kamera 5-8 ve 17-20: görüş dönemi başına masa/kasa/kuyruk
-ACTIVITY_MIRRORS = SCENES / "activity" / "mirrors.json"
-LABELS = ROOT / "labels"
-POSTURE_LABELS = LABELS / "posture"  # elle etiketli oturuyor / ayakta kırpıntıları (<set>/samples.csv)
-SPLITS = LABELS / "splits"  # aktivite alt kümesi ve train / val / test
+SCENES = ROOT / "scenes"  # mekân geometrisi: bölgeler, masalar, kamera modelleri, personel kaydı
 
-# Modeller, eğitim çıktıları, sonuçlar
+# Modeller ve sonuçlar
 MODELS = ROOT / "models"
-RUNS = ROOT / "runs"
 OUT_DIR = ROOT / "outputs"
 
 # Takip ve çok kameralı takip (cafe.tracking, cafe.multicam)
-BASE_POSE_MODEL = MODELS / "yolo26s_pose_ft.pt"  # Café görüntülerinde ince ayarlı YOLO26s-pose (duruş LSTM verisi bununla)
-POSE_MODEL = MODELS / "yolo_26s_pose_ft_nonhuman.pt"  # çıkarım: BASE_POSE_MODEL + insan olmayan nesneleri bastıran kişi
-                                                      # skoru başı; B, C, E çok kameralı çıktıları bununla üretildi
+POSE_MODEL = MODELS / "yolo_26s_pose_ft_nonhuman.pt"  # Café'de ince ayarlı YOLO26s-pose + insan olmayan nesneleri
+                                                      # bastıran kişi skoru başı
 # ReID: OSNet-IBN, yalnız MSMT17 ile eğitilmiş. Café ile ince ayarlı osnet_x1_0_cafe.pt burada kullanılmıyor: Café'deki
 # aktörler bütün mekânlarda (çoğu zaman aynı kıyafetle) çekildiği için mekân ayrımı kişi ayrımı değil (aktör sızıntısı).
 REID_MODEL = MODELS / "osnet_ibn_x1_0_msmt17.pt"  # yerel takip (Deep OC-SORT, Relinker)
 XCAM_REID_MODEL = REID_MODEL  # kameralar arası eşleme (aynıysa ikinci kez çalışmaz)
-POSTURE_LSTM_MODEL = MODELS / "posture_lstm.pt"  # duruş LSTM'i (eğitim: cafe/training/posture_lstm, runs/posture_lstm)
+POSTURE_LSTM_MODEL = MODELS / "posture_lstm.pt"  # duruş LSTM'i (oturuyor / ayakta)
 DEEPOCSORT = Path(__file__).resolve().parent / "tracking" / "deepocsort.yaml"  # Relinker kapalı
 
-# Aktivite tanıma (cafe.activity): sonuçlarının üretildiği modeller ve takip ayarları; çok kameralı takipten ayrı tutulur
-ACTIVITY_POSE_MODEL = MODELS / "yolo_26s_pose_ft_nonhuman.pt"  # yolo26s_pose_ft + insan olmayan nesneleri bastıran kişi skoru başı (model.23.cv3)
-ACTIVITY_REID_MODEL = MODELS / "osnet_x1_0_cafe.pt"  # Café ile ince ayarlı OSNet x1_0 (cafe/training/reid)
-ACTIVITY_DEEPOCSORT = Path(__file__).resolve().parent / "tracking" / "deepocsort_activity.yaml"  # Relinker açık
-GROUPNET_MODEL = MODELS / "groupnet.pt"  # aktivite modeli (eğitim: runs/activity/group_other_s0)
-
-# Aktivite tanımada kullanılan mekânlar (labels/splits/*.csv "place" sütunu): B = kamera 5-8, E = kamera 17-20
-PLACES = {"5-8": [5, 6, 7, 8], "17-20": [17, 18, 19, 20]}
+# Grup aktivitesi (cafe.activity, cafe/multicam/activity.py)
+GROUPNET_MODEL = MODELS / "groupnet.pt"  # kişi başına duruş, grup başına aktivite
 
 
 def seq_config(seq, name):
@@ -58,6 +42,7 @@ def zones_path(seq, cam):
 FPS = 29.97 / 6
 IMGSZ = 640
 POSE_CONF = 0.1
+BATCH_CAMERAS = True  # çok kameralı takipte kameraların pose ve ReID adımı tek toplu geçişte, kare okumayla paralel
 KPT_CONF_THR = 0.3
 MIN_TRACK_SEC = 0.6  # bundan kısa görülen track çizilmez ve kaydedilmez
 

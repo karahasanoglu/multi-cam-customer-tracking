@@ -1,4 +1,4 @@
-"""Kamera dönmelerini aynı kişinin eklem noktalarıyla inceltir (ARCHITECTURE_PLAN §1C, Tier-2'nin 3 serbestlikli hâli).
+"""Kamera dönmelerini aynı kişinin eklem noktalarıyla inceltir (3 serbestlikli dönme inceltmesi).
 
 Aktarılan sekanslarda (cafe/tools/transfer_seq.py) kamera modeli yalnız dönme varsayımıyla taşınır; kayıt hatası ya da
 kalibre edilen sekanstaki küçük hatalar kameralar arası üçgenlemeyi bozar (cafe/tools/calib_check.py kapısı). Burada kamera
@@ -17,6 +17,8 @@ merkezi, odak ve lens sabit kalır; her kameranın dönmesine küçük bir düze
 """
 import argparse
 import json
+import re
+import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -28,12 +30,20 @@ from cafe import config
 from cafe.multicam import tracklet_ids as ti
 from cafe.multicam import world_tracking as wt
 from cafe.multicam.camera_model import load_cameras
-from cafe.tools.eval_xcam import seq_of
 from cafe.multicam.geometry import reprojection_error, triangulate
 
 PRIOR_DEG = 1.0        # düzeltme öncülünün ölçeği (derece)
 SCALE_PX = 5.0         # Cauchy kaybının ölçeği (piksel)
 MAX_POINTS = 6000      # öğrenmede en çok nokta (rastgele alt örnek)
+
+
+
+def seq_of(run_dir):
+    """Çıktı klasörü adından sekans (ör. E_s02_cam17_..._demo -> E_s02)."""
+    m = re.match(r"([A-F]_[a-z]\d+)", Path(run_dir).name)
+    if not m:
+        sys.exit(f"sekans adı okunamadı: {run_dir}")
+    return m.group(1)
 
 
 def correspondences(run):

@@ -42,8 +42,8 @@ Ortak kimlikler kesit bitince bütün kesitin kanıtıyla yerel iz düzeyinde ye
 
 Kanıt `evidence.npz` + `evidence_meta.json` olarak saklanır (güvenli NumPy + JSON; eski `evidence.pkl` çıktıları
 geriye dönük uyumlu okunur): kameralar arası çift sonuçları, gözlem kayıtları (kutu, keypoint, ReID, yakınlık, zemin
-konumu), kamera matrisleri ve lens katsayıları. `python -m cafe.tools.replay_ids <çıktı> ...` kimlik adımını bununla
-GPU'suz, saniyeler içinde yeniden çalıştırır.
+konumu), kamera matrisleri ve lens katsayıları. Kimlik adımı (`tracklet_ids.assign`) bununla GPU'suz, saniyeler içinde
+yeniden çalıştırılabilir.
 
 ## Kimlik ölçümleri
 
@@ -63,7 +63,7 @@ eşikleri D_s01+D_s02'de ayarlandı; D_s03 ayarda kullanılmadı (ayrılmış te
 | `orphans` | üç kameranın gördüğü bölgede 5 sn'den uzun tek kamerada kalan kimlik |
 | `pair_error` | kamera çifti başına aynı kimliğin üçgenleme hatası (kalibrasyon göstergesi) |
 
-Kimlik adımlarının ölçülen etkisi (`cafe.tools.replay_ids`; D_s IDF1 ve kimlik değişimi GT'li, D_r sütunları beş
+Kimlik adımlarının ölçülen etkisi (D_s IDF1 ve kimlik değişimi GT'li, D_r sütunları beş
 kesitin toplamı):
 
 | Adım | D_s IDF1 | D_s01 / D_s02 / D_s03 | fazla / karışık kimlik | kimlik değişimi | D_r kimlik | D_r yinelenen kutu | D_r 3B sıçrama |
@@ -80,7 +80,7 @@ kesitin toplamı):
   sıçrama kesmesi de zayıf sinyal (takasların yalnız 5 / 44'ünde > 1 m).
 - **3B yüksekliğe göre duruş koruması** (ölçülüp elendi, kodda bayrağı yok): geometrisi tutarlı çelişki satırlarının
   15.634'ü farklı, 687'si aynı kişiye ait; korumak zararlı.
-- **Hız cannot-link'i** (`VEL_MAX`, varsayılan kapalı; `ClusterConfig` / `replay_ids --set` ile açılabilir): tek görüş
+- **Hız cannot-link'i** (`VEL_MAX`, varsayılan kapalı; `ClusterConfig` ile açılabilir): tek görüş
   uç konumları için fazla gürültülü, kimlik değişimi 52 → 60.
 - **Kamera-dengeli görünüş normalizasyonu** (`APP_CAM_NORM`) ve **çok prototip** (`APP_PROTOS=2`; varsayılan kapalı):
   görünüşün aynı / farklı kişi ayırma gücü belirgin artıyor (AUC 0,886 → 0,944) ama D_s IDF1 değişmiyor, D_r'de etkisi

@@ -2,9 +2,6 @@ import torch
 from torch import nn
 
 CLASSES = ["Working", "Eating", "Fighting", "Queueing", "Other"]
-# GT sınıfı -> grup sınıfı: 1 Queueing, 2 Ordering, 3 Eating, 4 Working, 5 Fighting, 6 Selfie, 7 Individual
-CLS_INDEX = {4: 0, 3: 1, 5: 2, 1: 3, 2: 3, 6: 4, 7: 4}
-INDIV_CLS = 7
 SMOOTH = 10  # çıkarımda kişinin son SMOOTH penceresinin olasılık ortalaması
 N_BASE = 27  # pencerede maskesiz ilk N_BASE özellik (üst gövde noktaları)
 

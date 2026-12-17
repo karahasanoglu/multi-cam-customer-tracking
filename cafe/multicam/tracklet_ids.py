@@ -81,6 +81,9 @@ BLIND_MIN_TOGETHER = True   # kanıt sayılan çift en az MIN_TOGETHER kare birl
 RETURN_COS = .8       # dönüş: bütün kameralarda biten kimlik ile sonra başlayan kimlik, en az RETURN_CAMS ortak kamerada
 RETURN_GAP = 60.0     # medyan görünüş kosinüsü bu kadarsa ve ara RETURN_GAP sn'den kısaysa birleşir (C_s02 masa 3 kadını;
 RETURN_CAMS = 2       # TEMP_GAP'i uzatmak B_s04'ü bozuyordu). None: kapalı
+STAFF_SEP = .8        # personel ayrımı: kutularının en az bu payı personel bölgesinde ya da kasa arkasında olan iz parçası,
+STAFF_SEATED = .5     # kutularının en az STAFF_SEATED payında masada oturan parçayla aynı kişi olamaz (A_s01: cam2 kasiyeri
+                      # alt kenarda kesik, geometri vetosu düşüyor ve benzer hırkalı oturan müşteriyle birleşiyordu). None: kapalı
 RELABEL_SOFT = True  # C_s01 cam10 mavi hırkalı kadın: sıradan çıkarken iz kesilip dönüşte yeni kimlik alıyordu; D/B/E değişmedi. sıra çıkışı düzeltmesinin (relabel) kestiği yerel iz sınırı aşılabilir (CONTINUITY kenarı) sayılır
 BLIND_TRACK = True    # bütün parçaları kanıtsız olan yerel iz tek parça sayılır: parçalar en uzun parçanın kümesine döner
                      # (B_s05 cam8: masa arkasında tamamen örtülü kişinin izi rastgele kümelere dağılıyordu). BLIND_INFO
@@ -97,7 +100,7 @@ ATTACH_FRAMES = 15  # bundan kısa, kümelemede yalnız kalan düğüm birkaç k
 ATTACH_MIN = 0.0    # katılmak için kümeye en az bu kadar toplam log-oran (etiketsiz LLR ölçeğinde; 1,0 iken D_r01-05
                     # bir-iki saniyelik kimlik 12, 0 iken 6; D_s IDF1 değişmez)
 ABSORB_FRAMES = 15  # kümelemede yalnız kalan, bölünmüş izin bu kadar ya da daha kısa parçası komşu parçaya katılır
-# Sert kısıtlar ve zamansal kenarlar (ARCHITECTURE_PLAN §4.2, §4.3C). Zaman saniye, uzaklık metre.
+# Sert kısıtlar ve zamansal kenarlar. Zaman saniye, uzaklık metre.
 XCAM_CANNOT_ERR = .35  # kameralar arası cannot-link: eş-görünür karelerdeki medyan üçgenleme hatası (kutu boyu) bundan
                        # büyük (D_s01-03, .25 ile: 3188 farklı kişi çifti, 2 aynı kişi). B/C/E kalibrasyonu daha gevşek:
                        # oralardaki çıktılar .35 ile üretildi; None: kapalı
@@ -117,7 +120,7 @@ TEMP_K = 3             # her düğüm ucu için en iyi bu kadar aday
 TEMP_END = 5           # uç konumu ve görünüşü için kare
 DEDUP = True           # son kontrol: aynı kamera ve karede aynı kimlik kalmaz
 NO_ID = 0              # kimliksiz kutu (tracks.csv'de boş global_id)
-# Görünüş temsili (ARCHITECTURE_PLAN §3.3-3.4)
+# Görünüş temsili
 APP_CAM_NORM = False   # kamera-dengeli normalizasyon: kesitin bütün gözlemlerinden kamera ortalaması çıkarılır, boyut
                        # başına (shrinkage) ölçeklenir
 APP_SHRINK = .5        # ölçek: (1 - λ) x boyutun std'si + λ x ortalama std
@@ -170,6 +173,8 @@ class ClusterConfig:
     return_cos: float | None = RETURN_COS
     return_gap: float = RETURN_GAP
     return_cams: int = RETURN_CAMS
+    staff_sep: float | None = STAFF_SEP
+    staff_seated: float = STAFF_SEATED
     blind_min_together: bool = BLIND_MIN_TOGETHER
     refine_rounds: int = REFINE_ROUNDS
     swap_tails: int | None = SWAP_TAILS
@@ -213,7 +218,7 @@ class ClusterConfig:
             border_px=BORDER_PX, border_unsure=BORDER_UNSURE,
             ambiguity_share=AMBIGUITY_SHARE, ambiguity_power=AMBIGUITY_POWER, ambiguity=AMBIGUITY,
             continuity=CONTINUITY, blind_info=BLIND_INFO,
-            merge_rounds=MERGE_ROUNDS, merge_blockers=MERGE_BLOCKERS, blind_exclude=BLIND_EXCLUDE, blind_track=BLIND_TRACK, relabel_soft=RELABEL_SOFT, return_cos=RETURN_COS, return_gap=RETURN_GAP, return_cams=RETURN_CAMS, blind_min_together=BLIND_MIN_TOGETHER,
+            merge_rounds=MERGE_ROUNDS, merge_blockers=MERGE_BLOCKERS, blind_exclude=BLIND_EXCLUDE, blind_track=BLIND_TRACK, relabel_soft=RELABEL_SOFT, return_cos=RETURN_COS, return_gap=RETURN_GAP, return_cams=RETURN_CAMS, staff_sep=STAFF_SEP, staff_seated=STAFF_SEATED, blind_min_together=BLIND_MIN_TOGETHER,
             refine_rounds=REFINE_ROUNDS, swap_tails=SWAP_TAILS, attach_frames=ATTACH_FRAMES, attach_min=ATTACH_MIN,
             absorb_frames=ABSORB_FRAMES, xcam_cannot_err=XCAM_CANNOT_ERR,
             xcam_cannot_min=XCAM_CANNOT_MIN, xcam_cannot_mad=XCAM_CANNOT_MAD,
@@ -410,22 +415,21 @@ class Evidence:
                 self._kpts.append(kp.astype(np.float16))
                 self._emb.append(np.asarray(o.embedding, np.float16))
         out = []
-        for i, (ca, oa, va) in enumerate(views):
-            for cb, ob, vb in views[i + 1:]:
-                if ca == cb:
-                    continue
-                r, error, xy, height = wt.agreement_detail(oa, self.P[ca], ob, self.P[cb])
-                geo = (error, *(xy if xy is not None else (np.nan, np.nan)), np.nan if height is None else height)
-                # Eksik masa (personel, masa bölgesi dışında) bilinmiyor demektir, çelişki değil.
-                border = int(getattr(oa, "cut", False) or getattr(ob, "cut", False))
-                if tables_conflict(oa, ob):
-                    # Kenarda kesik kutunun masası güvenilmez (merkezi yukarı kayar, yeni iz komşu masaya atanır): geometri
-                    # uyuşuyorsa masa çelişkisi kenar işaretini taşır, BORDER_UNSURE açıkken sayılmaz (B_s05 cam5 bej
-                    # kazaklı adam). Geometri de uyuşmuyorsa masa çelişkisi sayılır (B_s04'te gerekli).
-                    result, border = -1, int(bool(border) and bool(r))
-                else:
-                    result = -1 if r is False else 0 if r is None else 1
-                out.append((frame, ca, oa.local_id, cb, ob.local_id, result, va * vb, border, *geo))
+        pairs = [(ca, oa, va, cb, ob, vb) for i, (ca, oa, va) in enumerate(views) for cb, ob, vb in views[i + 1:]
+                 if ca != cb]
+        details = wt.agreement_details([(oa, self.P[ca], ob, self.P[cb]) for ca, oa, _, cb, ob, _ in pairs])
+        for (ca, oa, va, cb, ob, vb), (r, error, xy, height) in zip(pairs, details):
+            geo = (error, *(xy if xy is not None else (np.nan, np.nan)), np.nan if height is None else height)
+            # Eksik masa (personel, masa bölgesi dışında) bilinmiyor demektir, çelişki değil.
+            border = int(getattr(oa, "cut", False) or getattr(ob, "cut", False))
+            if tables_conflict(oa, ob):
+                # Kenarda kesik kutunun masası güvenilmez (merkezi yukarı kayar, yeni iz komşu masaya atanır): geometri
+                # uyuşuyorsa masa çelişkisi kenar işaretini taşır, BORDER_UNSURE açıkken sayılmaz (B_s05 cam5 bej
+                # kazaklı adam). Geometri de uyuşmuyorsa masa çelişkisi sayılır (B_s04'te gerekli).
+                result, border = -1, int(bool(border) and bool(r))
+            else:
+                result = -1 if r is False else 0 if r is None else 1
+            out.append((frame, ca, oa.local_id, cb, ob.local_id, result, va * vb, border, *geo))
         if out:
             self.rows.append(np.array(out, float))
 
@@ -934,7 +938,7 @@ def objective(clusters, weights):
 
 
 def exact_multicut(nodes, weights, cannot, time_limit=None, rounds=None):
-    """Kesin multicut (ARCHITECTURE_PLAN §4.3B): her kenar için ikili x (1 = kesik), en küçük Σ w x; cannot-link
+    """Kesin multicut: her kenar için ikili x (1 = kesik), en küçük Σ w x; cannot-link
     çiftleri kesik kenar olarak eklenir. Döngü eşitsizlikleri kesme düzlemiyle eklenir: kesik bir kenarın iki ucu kesik
     olmayan kenarlarla bağlıysa, o yol için x_uv <= Σ x_yol (scipy.optimize.milp, HiGHS). Dönüş: (kümeler, durum);
     durum "optimal" değilse (süre / tur sınırı) son tutarlı çözüm döner."""
@@ -1605,9 +1609,69 @@ def rejoin_returns(clusters, evidence, node, frames, clock, cfg):
     return list(merged.values())
 
 
-def assign(rows, evidence, model, relabels=(), scene_cuts=(), times=None, cfg=None):
+def staff_cannot(evidence, node, staff, cfg, min_obs=5):
+    """Personel parçası (gözlemlerinin en az cfg.staff_sep payı `staff` içinde, çoğunlukla oturmayan) ile masada oturan parça (gözlemlerinin en az
+    cfg.staff_seated payında oturuyor ve masada) arasındaki çiftler. staff: personel bölgesinde ya da kasa arkasında
+    görülen (kamera, yerel id, kare) gözlemleri (cafe.multicam.staff.zone_observations)."""
+    if cfg.staff_sep is None or not staff:
+        return set()
+    obs = evidence.observations()[0]
+    if not len(obs):
+        return set()
+    col = {c: i for i, c in enumerate(OBS_COLS)}
+    total, in_staff, seated = defaultdict(int), defaultdict(int), defaultdict(int)
+    track_total, track_seated = defaultdict(int), defaultdict(int)
+    for r in obs:
+        f, c, l = int(r[col["frame"]]), int(r[col["cam"]]), int(r[col["local"]])
+        n = node(c, l, f)
+        sit = r[col["posture"]] == 1 and r[col["table"]] >= 0
+        total[n] += 1
+        in_staff[n] += (c, l, f) in staff
+        seated[n] += sit
+        track_total[c, l] += 1
+        track_seated[c, l] += r[col["table"]] >= 0
+    workers = [n for n, k in total.items() if k >= min_obs and in_staff[n] >= cfg.staff_sep * k
+               and seated[n] < cfg.staff_seated * k]
+    # Oturan müşteri: parçası çoğunlukla masada oturan ya da yerel izinin tamamı çoğunlukla bir masaya atanmış (duruşa
+    # bakılmaz: cam4 masadaki müşteriyi çoğu karede ayakta sanıyor). Kalkınca ayaktaki parçası da personelle birleşmez
+    # (A_s02 cam4: masadan kalkan müşteri 10 sn kasiyerin kimliğini alıyordu).
+    sitters = [n for n, k in total.items() if k >= min_obs and (
+        seated[n] >= cfg.staff_seated * k or track_seated[n[:2]] >= cfg.staff_seated * track_total[n[:2]])]
+    return {(a, b) if a < b else (b, a) for a in workers for b in sitters if a != b}
+
+
+def staff_cut_tracks(evidence, staff, cuts, cfg):
+    """{yerel iz: kalan görünüş kesmeleri}: personel bölgesinde gözlemi olan izlerde iki yanındaki parçanın ikisi de
+    (gözlemlerinin en az cfg.staff_sep payı) personel bölgesinde olan kesmeler düşer."""
+    if cfg.staff_sep is None or not staff:
+        return {}
+    keys = {(c, l) for c, l, _ in staff} & set(cuts)
+    if not keys:
+        return {}
+    obs = evidence.observations()[0]
+    col = {c: i for i, c in enumerate(OBS_COLS)}
+    frames = defaultdict(list)
+    for r in obs:
+        key = int(r[col["cam"]]), int(r[col["local"]])
+        if key in keys:
+            frames[key].append(int(r[col["frame"]]))
+    out = {}
+    for key in keys:
+        fs = np.array(sorted(frames[key]))
+        bounds = [fs.min() if len(fs) else 0] + list(cuts[key]) + [fs.max() + 1 if len(fs) else 1]
+        share = []
+        for lo, hi in zip(bounds[:-1], bounds[1:]):
+            seg = fs[(fs >= lo) & (fs < hi)]
+            share.append(np.mean([(*key, int(f)) in staff for f in seg]) if len(seg) else 1.0)
+        out[key] = [cut for i, cut in enumerate(cuts[key])
+                    if not (share[i] >= cfg.staff_sep and share[i + 1] >= cfg.staff_sep)]
+    return out
+
+
+def assign(rows, evidence, model, relabels=(), scene_cuts=(), times=None, cfg=None, staff=None):
     """rows: DataFrame (frame, camera, local_id; time_sec varsa zaman ondan); scene_cuts: sahne kesmesinden sonraki ilk
-    kareler; times: {kare: saniye} (yoksa time_sec ya da kare / FPS); cfg: ClusterConfig (varsayılan modül sabitleri).
+    kareler; times: {kare: saniye} (yoksa time_sec ya da kare / FPS); cfg: ClusterConfig (varsayılan modül sabitleri);
+    staff: personel bölgesindeki (kamera, yerel id, kare) gözlemleri (staff_cannot).
     Dönüş: (global kimlikler, rapor). Kimlikler 1'den başlar ve kümenin ilk göründüğü kareye göre sıralanır."""
     cfg = ClusterConfig.from_globals() if cfg is None else cfg
     if cfg.clean_iou is not None:
@@ -1615,6 +1679,11 @@ def assign(rows, evidence, model, relabels=(), scene_cuts=(), times=None, cfg=No
     tracks = set(evidence.frames) | set(zip(rows.camera, rows.local_id))
     hard = cuts_from_relabels(() if cfg.relabel_soft else relabels, scene_cuts, tracks)
     app_cuts = appearance_cuts(evidence, cfg)
+    # Personel bölgesinde kalan iz görünüşe göre bölünmez: önünden geçen müşteriler kırpıntıyı bozuyor ve kopan parça
+    # başka bir personele katılıyordu (A_s02: cam2 kasiyeri 84. sn'den sonra cam1 baristasının kimliğini aldı). Kesme
+    # yalnız iki yanındaki parçanın ikisi de personel bölgesindeyse kalkar: yerel iz kasadaki müşteriden baristaya
+    # atlıyorsa (A_s01 cam1) o kesme kalır.
+    app_cuts.update(staff_cut_tracks(evidence, staff, app_cuts, cfg))
     cuts = {k: list(v) for k, v in cuts_from_relabels(relabels, scene_cuts, tracks).items()}
     for key, fs in app_cuts.items():
         cuts[key] = sorted(set(cuts.get(key, [])) | set(fs))
@@ -1634,6 +1703,7 @@ def assign(rows, evidence, model, relabels=(), scene_cuts=(), times=None, cfg=No
     starts, ends = _ends(frames, positions, clock, cfg)
     strong = fitted["strong"] if fitted is not None else pair_llr.self_labels(feats, cannot, cfg.llr)[0]
     hard_cannot = xcam_cannot(evidence, node, strong, cfg) | velocity_cannot(frames, starts, ends, cfg)
+    hard_cannot |= {k for k in staff_cannot(evidence, node, staff, cfg) if k[0] in frames and k[1] in frames}
     looks = _end_looks(evidence, node, frames, cfg, norm=norm)
     temporal = temporal_edges(frames, starts, ends, looks,
                               fitted["app"] if fitted else None, cannot | hard_cannot, scene_cuts, cfg)

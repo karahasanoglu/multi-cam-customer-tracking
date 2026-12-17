@@ -40,6 +40,18 @@ def detect(model, frame, imgsz, device, areas):
     return dets[keep], kpts[keep]
 
 
+def detect_many(model, frames, imgsz, device, areas):
+    """detect() for several frames (one per camera) in one batched forward pass. areas: one zone set per frame."""
+    results = model.predict(list(frames), conf=config.POSE_CONF, imgsz=imgsz, device=device, verbose=False)
+    out = []
+    for result, area in zip(results, areas):
+        dets = result.boxes.data.cpu().numpy().astype(np.float32).reshape(-1, 6)
+        kpts = result.keypoints.data.cpu().numpy() if len(dets) else np.zeros((0, 17, 3), np.float32)
+        keep = np.array([not zones.in_mirror(area, b[:4]) for b in dets], dtype=bool)
+        out.append((dets[keep], kpts[keep]))
+    return out
+
+
 class Tracker:
     """Deep OC-SORT (OSNet görünüş vektörleriyle) ve ardından kaybolan track'leri yeniden bağlayan Relinker."""
 

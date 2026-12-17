@@ -1,0 +1,31 @@
+{
+ "note": "Kamera başına masa numarası -> ortak masa numarası; cafe/tools/match_tables.py --geometry ile masaların zemin planındaki konumlarından üretildi. Masa 5 (alçak yuvarlak masa, ~0,45 m) geometriyle cam1/3 ve cam2/4 arasında ikiye bölündü; kullanıcının numaraları tutarlı olduğu için birebir eşleme elle yazıldı.",
+ "1": {
+  "1": 1,
+  "2": 2,
+  "3": 3,
+  "4": 4,
+  "5": 5
+ },
+ "2": {
+  "1": 1,
+  "2": 2,
+  "3": 3,
+  "4": 4,
+  "5": 5
+ },
+ "3": {
+  "1": 1,
+  "2": 2,
+  "3": 3,
+  "4": 4,
+  "5": 5
+ },
+ "4": {
+  "1": 1,
+  "2": 2,
+  "3": 3,
+  "4": 4,
+  "5": 5
+ }
+}

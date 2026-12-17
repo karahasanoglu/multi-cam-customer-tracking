@@ -5,8 +5,9 @@ Sistemin iki parçası var:
 - **Kural katmanı:** grupları kurar. Oturanları masalarına toplar, ayaktakileri kuyruk bölgesine göre Queueing ya da
   Other yapar.
 
-Kod: `cafe/activity/model.py` (GroupNet), `cafe/activity/grouping/` içinde `tables.py`, `table_transition.py`, `queue_wait.py` (kurallar), `end_to_end.py` ve
-`visualize.py` (çıkarım).
+Kod: `cafe/activity/model.py` (GroupNet), `cafe/activity/features/` (özellik ve pencere), `cafe/activity/grouping/common.py`
+(model yükleme, normalizasyon). Çok kameralı akışta gruplar ve kararlar `cafe/multicam/table_stats.py` ve
+`cafe/multicam/activity.py` ile kurulur.
 
 ## Temel pipeline
 
@@ -49,9 +50,6 @@ flowchart TD
     QU --> OUT
     OT --> OUT
 ```
-
-Metrikler (`end_to_end.py`) GT kutu ve kimlikleriyle hesaplanır. Videolar ise yukarıdaki tracker çıktısıyla üretilir
-(`prep/track_clips.py`).
 
 ## Girdi: kişi penceresi
 
@@ -132,44 +130,16 @@ Parametre sayısı:
 | grup başlığı | 1.285 |
 | **toplam (eğitilen)** | **205.127** |
 
-## Eğitim
+## Çıkarım kuralları (çok kameralı akış)
 
-`cafe/training/groupnet.py`, çıktı `runs/activity/group_other_s0/best.pt` (kullanılan kopya `models/groupnet.pt`).
+1. **Duruş:** kişinin duruşu, onu gören kameraların çoğunluğuyla belirlenir (`cafe/multicam/table_stats.py`).
+2. **Masa:** oturan kişi ortak masa numarasına oyla atanır; en kısa oturuş 5 sn. Masa, üzerinde oturan biri varken
+   dolu sayılır.
+3. **Sıra:** masada olmayan kişinin ayak noktası sıra bölgesindeyse ve en az 8 sn kalırsa sırada bekliyor
+   sayılır.
+4. **Masa grubu:** aynı karede aynı masadaki kişiler bir grup olarak GroupNet grup başlığına girer; grubun olasılığı
+   bütün üyelerine yazılır (`cafe/multicam/activity.py`). Masada olmayanlar Queueing ya da Other alır.
+5. **Yumuşatma:** kişi ve masa başına ortalı yumuşatma ve en kısa parça kuralı; sonuç `activity.csv` ve
+   `activity.mp4`.
 
-```mermaid
-flowchart LR
-    WIN[Kişi pencereleri] --> ENC2[Kodlayıcı]
-    ENC2 --> PH2[Posture başlığı] --> LP["Posture CE<br/>elle etiket x5 ağırlık"]
-    GT[GT grupları<br/>yarı olasılıkla rastgele küçültülmüş] --> GH2[Grup başlığı]
-    ENC2 --> GH2 --> LG["Grup CE<br/>sınıf ağırlıklı"]
-    LP --> SUM((+))
-    LG --> SUM
-    SUM --> ADAM["Adam, lr 1e-3<br/>weight decay 1e-4"]
-```
-
-- **Gruplar:** Eğitimde grup, aynı kamera, klip ve GT gruptaki kişilerin aynı orta karedeki pencereleridir. Individual
-  ve Selfie Other sınıfına gider; her Individual tek kişilik gruptur.
-- **Grup küçültme:** Gruplar yarı olasılıkla rastgele sayıda üyeye indirilir (Fighting en az 2 üye). Çıkarımda masa
-  grubu eksik ya da fazla üyeli olabileceği için model buna alıştırılır.
-- **Posture etiketleri:** Elle etiketli pencereler 5 kat ağırlıklı, diğerleri zayıf etiket.
-- **Erken durma:** Val skoru üç değerin ortalamasıdır: tam grup F1, tek kişi F1, posture F1. Sabır 8 epoch, en çok 60
-  epoch. Batch 256 pencere + 64 grup.
-
-## Çıkarım kuralları
-
-1. **Posture:** Her pencere için `P(Sitting)`; 0.5 eşiği.
-2. **Masaya atama** (`tables.assign` → `table_transition.Membership`, track başına durum):
-   - Oturan kişi, kutu merkezine en yakın masaya girer. Önce ayakta görülmüşse aynı masada 2 kare ya da net bir oturma
-     hareketi gerekir.
-   - Kuyruk bölgesinde ayakta beklemiş kişi masaya ancak yerinde oturup üst gövdesi belirgin inerse girer.
-   - Zayıf oturmayla girilen masa ilk 3.2 sn içinde daha yakın masaya bir kez düzeltilebilir.
-   - Net kalkış, 2 kare fiziksel kalkış (baş yükselir ya da ayak uzaklaşır) ya da 4 kare masadan uzak kalınca masadan
-     düşer. Tespit kaybında masa korunur.
-   - Kutusu kasaya değen ve bacakları görünmeyen kişi oturuyor sayılmaz (tezgâh arkasındaki çalışan).
-3. **Masa grubu:** Aynı klip, aynı kare ve aynı masadaki kişiler bir grup olarak grup başlığına girer. Grubun olasılığı
-   bütün üyelerine yazılır.
-4. **Masada olmayan** (`tables.queue_waiting` → `queue_wait.waiting_rows`): Ayak noktası (kutunun alt ortası) kuyruk
-   bölgesindeyse Queueing, değilse Other. Bölgeden kısa ve düz bir geçiş (≤ 1.25 sn, yavaşlamadan) kuyruk sayılmaz.
-   Grup başlığı bunlar için kullanılmaz.
-5. **Yumuşatma:** Kişinin son 10 penceresinin (yaklaşık 2 sn) olasılık ortalaması. Yalnız geçmiş kullanılır, gerçek
-   zamanlı çalışabilir.
+GroupNet ağırlıkları `models/groupnet.pt`; eğitim kodu bu repoda değildir.

@@ -146,6 +146,56 @@ def agreement_detail(o1, P1, o2, P2):
             return False, np.inf, None, None
         errors.append(max(_reprojection(P1, X, k1[k]) / _height(o1), _reprojection(P2, X, k2[k]) / _height(o2)))
         points[k] = X
+    return _verdict(o1, o2, points, errors)
+
+
+def agreement_details(pairs):
+    """agreement_detail() for many (o1, P1, o2, P2) pairs at once: the keypoint triangulations of all pairs are solved in
+    one batched SVD (the per-pair loop of small SVDs dominated the evidence step). Same results as agreement_detail."""
+    cache = {}
+
+    def kps(o):
+        k = cache.get(id(o))
+        if k is None:
+            k = cache[id(o)] = _keypoints(o)
+        return k
+
+    rows, spans = [], []
+    for o1, P1, o2, P2 in pairs:
+        k1, k2 = kps(o1), kps(o2)
+        common = sorted(k1.keys() & k2.keys())
+        spans.append((len(rows), common))
+        rows += [(P1, k1[k], P2, k2[k]) for k in common]
+    if rows:
+        P1s = np.stack([r[0] for r in rows])
+        P2s = np.stack([r[2] for r in rows])
+        p1s = np.stack([r[1] for r in rows])
+        p2s = np.stack([r[3] for r in rows])
+        A = np.stack([p1s[:, :1] * P1s[:, 2] - P1s[:, 0], p1s[:, 1:] * P1s[:, 2] - P1s[:, 1],
+                      p2s[:, :1] * P2s[:, 2] - P2s[:, 0], p2s[:, 1:] * P2s[:, 2] - P2s[:, 1]], 1)
+        H = np.linalg.svd(A)[2][:, -1]
+        degenerate = np.abs(H[:, 3]) < 1e-12
+        X = H[:, :3] / np.where(degenerate, 1.0, H[:, 3])[:, None]
+        Xh = np.concatenate([X, np.ones((len(X), 1))], 1)
+        q1 = np.einsum("nij,nj->ni", P1s, Xh)
+        q2 = np.einsum("nij,nj->ni", P2s, Xh)
+        bad = degenerate | (q1[:, 2] <= 0) | (q2[:, 2] <= 0)
+        e1 = np.linalg.norm(q1[:, :2] / q1[:, 2:] - p1s, axis=1)
+        e2 = np.linalg.norm(q2[:, :2] / q2[:, 2:] - p2s, axis=1)
+    out = []
+    for (o1, P1, o2, P2), (start, common) in zip(pairs, spans):
+        n = len(common)
+        if n and bad[start:start + n].any():
+            out.append((False, np.inf, None, None))
+            continue
+        errors = list(np.maximum(e1[start:start + n] / _height(o1), e2[start:start + n] / _height(o2))) if n else []
+        points = {k: X[start + i] for i, k in enumerate(common)}
+        out.append(_verdict(o1, o2, points, errors))
+    return out
+
+
+def _verdict(o1, o2, points, errors):
+    """agreement_detail()'s decision from the triangulated keypoints and their errors."""
     if len(points) < 2:
         return None, np.nan, None, None
     error = float(np.median(errors))

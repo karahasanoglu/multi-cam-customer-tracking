@@ -1,16 +1,10 @@
-"""pose_5fps'teki her (track, kare) satırı için özellik vektörü ve geçerlilik maskesi üretir.
+"""5 kare/sn pose satırlarının her (track, kare) satırı için özellik vektörü ve geçerlilik maskesi.
 
 Noktalar omuz ortasına göre hizalanır, kutu yüksekliğiyle ölçeklenir; kol/baş ölçüleri omuz genişliğiyle ölçeklenir.
 Zamansal özellikler aynı track'in ±HALF karesi üzerindendir. Eşleşmeyen satırda her şey maskelidir. Bacak (diz, ayak
 bileği) özellikleri oturma/ayakta ayrımı içindir; masa arkasında görünmediklerinde maskelidir.
-
-    python -m cafe.activity.features.features [--extra]
 """
-import argparse
-from pathlib import Path
-
 import numpy as np
-from cafe import config
 
 KPT_THR = 0.4
 DT = 6 / 29.97
@@ -232,25 +226,3 @@ def temporal(track, frame, X, M):
                 X["body_jerk"][r], M["body_jerk"][r] = np.nanmean(db), True
             if (~np.isnan(pitch[a:b])).sum() >= 5:
                 X["head_down_mean"][r], M["head_down_mean"][r] = np.nanmean(pitch[a:b]), True
-
-
-def main():
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--data", type=Path, default=config.ACTIVITY_DATA)
-    p.add_argument("--extra", action="store_true")
-    p.add_argument("--limit", type=int)
-    a = p.parse_args()
-    base = a.data / "extra" if a.extra else a.data
-    out = base / "features"
-    out.mkdir(parents=True, exist_ok=True)
-    files = sorted((base / "pose_5fps").glob("*.npz"))[:a.limit]
-    for f in files:
-        d = np.load(f)
-        X, M = clip_features(d)
-        np.savez_compressed(out / f.name, X=X, M=M, names=np.array(NAMES),
-                            **{k: d[k] for k in ("track", "frame", "cls", "group", "interp", "matched")})
-    print(f"{len(files)} dosya, {len(NAMES)} özellik -> {out}")
-
-
-if __name__ == "__main__":
-    main()

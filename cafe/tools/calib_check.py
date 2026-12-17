@@ -3,7 +3,7 @@
 run_multicam'in çevrimdışı kipte yazdığı evidence.pkl'den, GT kullanmadan aynı kişi olduğu kesin çiftler seçilir
 (cafe/multicam/pair_llr.py: güçlü 3B eşleşmeler ve onların geçişli eşleri). Bu çiftlerin birlikte görüldüğü her karede burun,
 omuzlar ve kalçalar iki kameradan üçgenlenir; noktanın iki kameraya izdüşümünün tespit edilen noktaya uzaklığı (lens
-düzeltilmiş piksel) kamera çifti başına toplanır. ARCHITECTURE_PLAN §1C kabul kapısı (1080p): medyan < 8 px ve
+düzeltilmiş piksel) kamera çifti başına toplanır. Kabul kapısı (1080p): medyan < 8 px ve
 p90 < 18 px. Hata keypoint gürültüsünü de içerir, yani kalibrasyon hatasının üst sınırıdır.
 
     python -m cafe.tools.calib_check outputs/multicam/D_s01_cam13_cam14_cam15_cam16 ...

@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CafeVision</title>
+<style>
+:root{
+  --bg:#f4f6f5; --panel:#fff; --line:#e3e8e5; --text:#1d2420; --muted:#6b7570; --soft:#eef5f1;
+  --accent:#1f8a5b; --accent-2:#2fa36f; --accent-soft:#dcefe5; --accent-line:#9fd3b8;
+  --full:#d64545; --full-soft:#fde4e2; --free:#2f9e5b; --free-soft:#e2f4e8;
+  --queue:#e0a500; --staff:#b54fc0;
+}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--text);background:var(--bg)}
+.app{display:grid;grid-template-columns:210px 1fr;min-height:100vh}
+nav{background:var(--panel);border-right:1px solid var(--line);padding:22px 14px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px;margin:0 6px 4px}
+.logo small{display:block;font-weight:400;font-size:11px;color:var(--muted)}
+nav ul{list-style:none;padding:0;margin:26px 0 0}
+nav li{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;cursor:pointer;color:#33403a;margin-bottom:3px}
+nav li:hover{background:var(--soft)}
+nav li.on{background:var(--accent-soft);color:#11553a;font-weight:600}
+nav svg{width:18px;height:18px;flex:none}
+nav .dot{width:8px;height:8px;border-radius:50%;background:#d64545;margin-left:auto;display:none;animation:blink 1.2s infinite}
+nav .dot.on{display:block}
+@keyframes blink{50%{opacity:.25}}
+main{padding:22px 28px 40px;min-width:0}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}
+h1{margin:0;font-size:25px}
+.sub{color:var(--muted);margin:2px 0 0}
+.badge{display:inline-flex;gap:6px;align-items:center;background:var(--accent-soft);color:#11553a;font-size:11px;font-weight:700;letter-spacing:.3px;padding:6px 10px;border-radius:6px;white-space:nowrap}
+.badge.live{background:#fde4e2;color:#a82a2a}
+.pickers{display:flex;gap:14px;align-items:center;margin:16px 0 16px;flex-wrap:wrap}
+.pickers label{color:var(--muted)}
+select{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;min-width:190px}
+button.primary{font:inherit;font-weight:600;background:var(--accent);color:#fff;border:0;border-radius:8px;padding:9px 18px;cursor:pointer}
+button.primary:hover{background:#17724a}
+button:disabled{opacity:.4;cursor:default}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h3{margin:0 0 12px;font-size:15px;display:flex;align-items:center;gap:8px}
+.muted{color:var(--muted)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
+.kpi .ic{color:var(--accent);height:20px}
+.kpi .lab{color:#46524c;font-size:13px;margin-top:4px}
+.kpi .val{font-size:26px;font-weight:700;margin-top:2px}
+.kpi .note{font-size:12px;color:var(--muted)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{position:relative;border-radius:10px;overflow:hidden;cursor:pointer;background:#000;aspect-ratio:16/9}
+.tile img{width:100%;height:100%;object-fit:cover;display:block}
+.tile .tag{position:absolute;left:10px;top:8px;background:rgba(0,0,0,.6);color:#fff;font-weight:700;font-size:12px;padding:3px 8px;border-radius:5px}
+.tile:hover{outline:3px solid var(--accent-2)}
+.page{display:none}.page.on{display:block}
+.watch{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}
+.screen{background:#111;border-radius:12px;overflow:hidden;position:relative}
+.viewport{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:#0d1110}
+.viewport img,.viewport video{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain}
+.viewport.single img,.viewport.single video{width:200%;height:200%}
+.overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#e8efeb;gap:12px;text-align:center;padding:20px;background:rgba(13,17,16,.85)}
+.overlay .big{font-size:18px;font-weight:600}
+.overlay a{color:#8fe0b5}
+.bar{width:min(380px,80%);height:8px;border-radius:5px;background:#2a3330;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent-2);width:0;transition:width .3s}
+.ctrl{display:flex;align-items:center;gap:12px;color:#eee;padding:9px 12px;font-size:13px;flex-wrap:wrap}
+.ctrl button{background:none;border:0;color:#fff;cursor:pointer;font-size:15px;padding:2px 6px}
+.ctrl input[type=range]{flex:1;accent-color:var(--accent-2)}
+.camsel{display:flex;gap:4px}
+.camsel span{padding:2px 8px;border-radius:5px;cursor:pointer;color:#bbb;font-size:12px}
+.camsel span.on{background:#2f3b36;color:#fff}
+.livebar{display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap;min-height:30px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:20px;padding:4px 12px;font-size:13px}
+.chip b{font-size:15px}
+.chip.red{border-color:#f3b8b4;background:#fff6f5}
+.livedot{width:9px;height:9px;border-radius:50%;background:#d64545;animation:blink 1.2s infinite}
+.tablecards{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:12px}
+.tcard{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff;transition:background .4s,border-color .4s}
+.tcard.full{border-color:#f0aaa5;background:var(--full-soft)}
+.tcard.free{border-color:#a8dcbb;background:var(--free-soft)}
+.tcard .t{font-weight:700;font-size:15px}
+.tcard .st{font-size:12px;font-weight:700}
+.tcard.full .st{color:var(--full)} .tcard.free .st{color:var(--free)}
+.pill{display:inline-block;padding:1px 8px;border-radius:20px;font-size:11.5px;font-weight:600;color:#fff}
+.tabs{display:flex;gap:18px;border-bottom:1px solid var(--line);margin:-4px 0 12px}
+.tabs span{padding:6px 2px;cursor:pointer;color:var(--muted)}
+.tabs span.on{color:var(--accent);border-bottom:2px solid var(--accent);font-weight:600}
+.plan svg{width:100%;height:auto;display:block}
+.plan .person{transition:transform .4s linear}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:#46524c;margin-top:8px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.plist{max-height:430px;overflow:auto}
+.prow{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid #f0f2f1}
+.prow .timer{font-variant-numeric:tabular-nums;font-weight:600}
+.prow.q .timer{color:#a87b00}
+.sec{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin:10px 0 2px}
+.alerts{max-height:430px;overflow:auto}
+.arow{display:flex;gap:8px;align-items:center;padding:7px 2px;border-bottom:1px solid #f0f2f1;font-size:13px}
+.toasts{position:fixed;top:18px;right:18px;display:flex;flex-direction:column;gap:8px;z-index:20}
+.toast{background:#fff;border:1px solid var(--line);border-left:5px solid var(--free);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.12);padding:10px 14px;min-width:250px;animation:slide .3s ease-out}
+.toast b{display:block;font-size:15px}
+@keyframes slide{from{transform:translateX(40px);opacity:0}}
+.pt{display:grid;grid-template-columns:300px minmax(0,1fr);gap:14px;align-items:start}
+.search{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;margin-bottom:8px}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-weight:500;color:var(--muted);font-size:12px;padding:6px}
+td{padding:8px 6px;border-top:1px solid #f0f2f1}
+tr.sel td{background:var(--accent-soft)}
+tbody tr{cursor:pointer}
+tbody tr:hover td{background:#f6faf8}
+.idtag{font-weight:700;color:#11553a}
+.pid{display:inline-block;background:var(--accent-soft);color:#11553a;font-weight:700;font-size:22px;padding:3px 12px;border-radius:8px}
+.thumbs{display:flex;gap:10px;flex-wrap:wrap}
+.thumb{position:relative;border-radius:8px;overflow:hidden;cursor:pointer;background:#000;height:170px;min-width:130px}
+.thumb img{height:100%;min-width:130px;object-fit:cover;display:block}
+.thumb .tag{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.65);color:#fff;font-size:11px;font-weight:700;padding:2px 6px;border-radius:4px}
+.thumb .tm{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.65);color:#fff;font-size:11px;padding:2px 6px;border-radius:4px}
+.chart svg{width:100%;height:auto;display:block;overflow:visible}
+.tip{position:fixed;pointer-events:none;background:#1d2420;color:#fff;font-size:12px;padding:6px 9px;border-radius:6px;display:none;z-index:30;white-space:nowrap}
+.occ{display:flex;gap:8px;flex-wrap:wrap}
+.occ div{border:1.5px solid var(--accent-line);background:var(--soft);border-radius:8px;padding:8px 10px;text-align:center;min-width:64px}
+.occ div b{display:block}
+.occ div.zero{border-color:var(--line);background:#fff}
+.set td:first-child{color:#46524c}
+.note{background:var(--soft);border:1px solid var(--accent-line);border-radius:8px;padding:10px 12px;font-size:13px;color:#2c4a3b;margin:10px 0}
+.empty{padding:40px;text-align:center;color:var(--muted);margin-bottom:14px}
+@media (max-width:1250px){.watch{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+<nav>
+  <div class="logo"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#1d2420" stroke-width="1.8"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9z"/><path d="M17 11h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M8 3c0 1.5 1 1.5 1 3M12 3c0 1.5 1 1.5 1 3"/></svg>
+    <div>CafeVision<small>Kafe bilgisayarlı görü</small></div></div>
+  <ul id="menu">
+    <li data-p="live" id="nav-live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4M3.5 3.5a12 12 0 0 0 0 17M20.5 3.5a12 12 0 0 1 0 17"/></svg>Canlı İzleme<span class="dot" id="navdot"></span></li>
+    <li data-p="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Genel Bakış</li>
+    <li data-p="replay"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg>Kayıt Analizi</li>
+    <li data-p="people"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14c2.8 0 5 2.2 5 5"/></svg>Kişi Takibi</li>
+    <li data-p="analytics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 20V11M10 20V6M15 20v-8M20 20V4"/></svg>Analiz</li>
+    <li data-p="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Ayarlar</li>
+  </ul>
+</nav>
+<main>
+  <header>
+    <div><h1 id="title"></h1><p class="sub" id="subtitle"></p></div>
+    <span class="badge" id="badge"></span>
+  </header>
+  <div class="pickers">
+    <label>Mekân</label><select id="venue"></select>
+    <label>Kesit</label><select id="clip"></select>
+  </div>
+
+  <section class="page on" id="p-live">
+    <div class="livebar" id="livebar"></div>
+    <div class="watch">
+      <div>
+        <div class="screen">
+          <div class="viewport" id="lv-vp"><img id="lv-img" alt="">
+            <div class="overlay" id="lv-overlay">
+              <div class="big" id="lv-msg"></div>
+              <div id="lv-sub" style="color:#a9b6b0;max-width:540px"></div>
+              <div class="bar" id="lv-bar" style="display:none"><i></i></div>
+              <button class="primary" id="lv-start">▶ Canlı işlemeyi başlat</button>
+            </div>
+          </div>
+          <div class="ctrl">
+            <button id="lv-stop" title="Durdur" disabled>■</button>
+            <span id="lv-clock">--:-- / --:--</span>
+            <span id="lv-lag" style="color:#9aa7a1"></span>
+            <span style="flex:1"></span>
+            <div class="camsel" id="lv-cams"></div>
+          </div>
+        </div>
+        <div class="tablecards" id="lv-tables"></div>
+      </div>
+      <div class="card side" id="lv-side"></div>
+    </div>
+  </section>
+
+  <section class="page" id="p-overview">
+    <div class="kpis" id="kpis"></div>
+    <div class="grid2">
+      <div class="card"><h3>Kameralar (<span id="ncam"></span>) <span class="muted" style="font-weight:400;font-size:12px" id="sync"></span></h3><div class="tiles" id="tiles"></div></div>
+      <div>
+        <div class="card chart" style="margin-bottom:14px"><h3>Masa doluluğu</h3><div id="ov-occ"></div></div>
+        <div class="card chart"><h3>Masalarda grup aktivitesi</h3><div id="ov-act"></div><div class="legend" id="act-legend"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="page" id="p-replay">
+    <div class="livebar" id="rp-bar"></div>
+    <div class="watch">
+      <div>
+        <div class="screen">
+          <div class="viewport" id="rp-vp"><video id="video" preload="auto" playsinline muted></video></div>
+          <div class="ctrl">
+            <button id="play" title="Oynat / durdur">▶</button>
+            <span id="clock">00:00 / 00:00</span>
+            <input type="range" id="seek" min="0" max="1000" value="0">
+            <select id="rate" style="min-width:0;padding:2px 4px;background:#222;color:#eee;border-color:#444"><option>0.5</option><option selected>1</option><option>2</option><option>4</option></select>
+            <div class="camsel" id="rp-cams"></div>
+          </div>
+        </div>
+        <div class="tablecards" id="rp-tables"></div>
+      </div>
+      <div class="card side" id="rp-side"></div>
+    </div>
+  </section>
+
+  <section class="page" id="p-people">
+    <div class="pt">
+      <div class="card"><h3>Kişiler (<span id="np2"></span>)</h3>
+        <input class="search" id="search" placeholder="ID ara… (örn. 7)">
+        <table><thead><tr><th>ID</th><th>İlk görülme</th><th>Görünme</th></tr></thead><tbody id="ptable"></tbody></table>
+      </div>
+      <div>
+        <div class="card" style="margin-bottom:14px"><div id="pdetail"></div><div class="chart" id="ptimeline"></div></div>
+        <div class="card"><h3>Görünüşler (<span id="nthumb">0</span>) <span class="muted" style="font-weight:400;font-size:12px">tıklayınca kayıtta o ana gider</span></h3><div class="thumbs" id="thumbs"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="page" id="p-analytics">
+    <div class="grid2">
+      <div class="card chart"><h3>Zamana göre masa doluluğu</h3><div id="an-occ"></div></div>
+      <div class="card chart"><h3>Zamana göre tekil kişi</h3><div id="an-uniq"></div></div>
+      <div class="card"><h3>Masa doluluk oranı</h3><div class="occ" id="an-tables"></div>
+        <h3 style="margin-top:18px">Masa başına grup aktivitesi</h3><div class="chart" id="an-act"></div><div class="legend" id="act-legend2"></div></div>
+      <div class="card"><h3>Kamera kapsamı</h3><table><thead><tr><th>Kamera</th><th>Ort. kişi</th><th>En çok</th><th>Gördüğü kişi</th></tr></thead><tbody id="an-cams"></tbody></table>
+        <h3 style="margin-top:18px">Oturma süresi dağılımı</h3><div class="chart" id="an-dwell"></div>
+        <h3 style="margin-top:18px">Sırada bekleme</h3><div id="an-wait"></div></div>
+    </div>
+  </section>
+
+  <section class="page" id="p-settings">
+    <div class="grid2">
+      <div class="card"><h3>Demo yapılandırması</h3>
+        <table class="set"><tbody id="set-clip"></tbody></table>
+        <div class="note">Bütün sayfalar kesitin çevrimdışı sonuçlarını gösterir: dört kamera işlendikten sonra kimlikler bütün kesitin kanıtıyla düzeltilir, ardından masa, sıra ve grup aktivitesi hesaplanır.</div>
+        <h3 style="margin-top:14px">Algılama ve karar ayarları</h3><table class="set"><tbody id="set-params"></tbody></table>
+      </div>
+      <div class="card"><h3>Masa ve bölge çizimleri (<span id="roi-cam"></span>)</h3>
+        <div class="tabs" id="roi-tabs"></div><img id="roi" style="width:100%;border-radius:8px;display:block">
+        <div class="legend" style="margin-top:10px"><span><i style="background:rgb(255,176,0)"></i>Masa</span><span><i style="background:rgb(122,185,63)"></i>Kuyruk</span><span><i style="background:rgb(58,141,255)"></i>Kasa</span><span><i style="background:rgb(210,74,210)"></i>Personel</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+</div>
+<div class="tip" id="tip"></div>
+<div class="toasts" id="toasts"></div>
+
+<script>
+const ACT = {Working:"#2f7fd6",Eating:"#3aa65a",Fighting:"#e01e84",Queueing:"#e0a500",Other:"#9aa3a0"};
+const FPS = 4.995;
+const TITLES = {
+  live:["Canlı İzleme","Dört kamera kare kare işlenir; masa, sıra ve grup aktivitesi ~10 sn gecikmeyle yayınlanır."],
+  overview:["Genel Bakış","Kesitin kesin sonuçları: doluluk, kişi, oturma ve bekleme."],
+  replay:["Kayıt Analizi","Kesin sonuç videosu; masalar, sıra ve kat planı videoyla eşzamanlı."],
+  people:["Kişi Takibi","Dört kamerada ortak kimlikle izlenen kişiler."],
+  analytics:["Analiz","Kesit boyunca doluluk, kişi, masa ve aktivite özetleri."],
+  settings:["Ayarlar","Kesit, masa bölgeleri ve karar ayarları."]};
+// Canlı İzleme şimdilik kapalı (docs/live.md); adres sonuna ?live=1 eklenince görünür.
+const LIVE = new URLSearchParams(location.search).has("live");
+let clips = [], clip = null, D = null, page = "replay";
+const $ = id => document.getElementById(id);
+const video = $("video");
+const pad2 = n => String(n).padStart(2, "0");
+const fmt = s => { s = Math.max(0, s || 0); return pad2(Math.floor(s/60)) + ":" + pad2(Math.floor(s%60)); };
+const dur = s => s >= 60 ? `${Math.floor(s/60)} dk ${Math.round(s%60)} sn` : `${Math.round(s)} sn`;
+const camName = c => `CAM ${pad2(c)}`;
+const el = (tag, attrs={}, html="") => { const e = document.createElement(tag); for (const k in attrs) e.setAttribute(k, attrs[k]); e.innerHTML = html; return e; };
+const tip = $("tip");
+function showTip(ev, html){ tip.innerHTML = html; tip.style.display = "block"; tip.style.left = (ev.clientX+14)+"px"; tip.style.top = (ev.clientY+12)+"px"; }
+function hideTip(){ tip.style.display = "none"; }
+
+// ---------- gezinme ----------
+function go(p){
+  page = p;
+  document.querySelectorAll("#menu li").forEach(li => li.classList.toggle("on", li.dataset.p === p));
+  document.querySelectorAll(".page").forEach(s => s.classList.toggle("on", s.id === "p-"+p));
+  $("title").textContent = TITLES[p][0]; $("subtitle").textContent = TITLES[p][1];
+  const live = p === "live";
+  $("badge").className = "badge" + (live ? " live" : "");
+  $("badge").innerHTML = live ? '<span class="livedot"></span>CANLI İŞLEME · ~10 SN GECİKME' : 'KESİN SONUÇ · KAYIT';
+  if (p !== "replay") video.pause();
+}
+document.querySelectorAll("#menu li").forEach(li => li.onclick = () => go(li.dataset.p));
+
+async function init(){
+  clips = await (await fetch("api/clips")).json();
+  const venues = [...new Map(clips.map(c => [c.venue, c.venue_name])).entries()];
+  $("venue").innerHTML = venues.map(([v,n]) => `<option value="${v}">${n}</option>`).join("");
+  $("venue").onchange = fillClips; $("clip").onchange = () => selectClip($("clip").value);
+  if (!LIVE) $("nav-live").style.display = "none";
+  fillClips(); go(LIVE ? "live" : "replay");
+}
+function fillClips(){
+  const v = $("venue").value;
+  $("clip").innerHTML = clips.filter(c => c.venue === v).map(c => `<option value="${c.id}">${c.seq} · ${c.cams.map(camName).join(", ")}${c.has_results ? "" : " (sonuç yok)"}</option>`).join("");
+  selectClip($("clip").value);
+}
+async function selectClip(id){
+  clip = clips.find(c => c.id === id);
+  resetLiveView();
+  D = null;
+  document.querySelectorAll(".page > .empty").forEach(e => e.remove());
+  if (!clip.has_results) {
+    for (const p of ["p-overview","p-replay","p-people","p-analytics","p-settings"])
+      $(p).insertAdjacentHTML("afterbegin", `<div class="card empty">Bu kesitin sonucu henüz üretilmedi: python -m cafe.dashboard.prepare --seqs ${clip.seq}</div>`);
+    return;
+  }
+  await loadResults(id);
+}
+async function loadResults(id){
+  document.querySelectorAll(".page > .empty").forEach(e => e.remove());
+  const base = `clips/${id}/`;
+  D = await (await fetch(base + "data.json?ts=" + Date.now())).json();
+  D.base = base; D.times = D.timeline.map(x => x.t);
+  video.src = base + "video.mp4?ts=" + Date.now();
+  renderOverview(); renderReplayStatic(); renderPeople(); renderAnalytics(); renderSettings(); updateReplay();
+}
+
+// ---------- ortak: kat planı ----------
+function planBounds(geo, extra){
+  let [x0,y0,x1,y1] = geo.bounds;
+  for (const [x,y] of extra) { x0=Math.min(x0,x-.5); y0=Math.min(y0,y-.5); x1=Math.max(x1,x+.5); y1=Math.max(y1,y+.5); }
+  return [x0,y0,x1,y1];
+}
+const poly = (pts, X, Y) => pts.map(([x,y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(" ");
+const centre = (pts, X, Y) => [pts.reduce((a,p)=>a+X(p[0]),0)/pts.length, pts.reduce((a,p)=>a+Y(p[1]),0)/pts.length];
+function buildPlan(box, geo, bounds){
+  // statik katman (zemin, kasa, sıra alanı, kameralar) bir kez; masalar ve kişiler her karede
+  if (!geo) { box.innerHTML = '<p class="muted">Bu kesit için kalibrasyon yok.</p>'; box._plan = null; return; }
+  const [x0,y0,x1,y1] = bounds, W = 340, s = W / (x1 - x0), H = Math.max(200, (y1 - y0) * s);
+  const X = x => (x - x0) * s, Y = y => (y - y0) * s;
+  const uid = box.id;
+  let g = `<svg viewBox="0 0 ${W} ${H}">
+    <defs><pattern id="${uid}-tile" width="${s}" height="${s}" patternUnits="userSpaceOnUse" x="${X(Math.ceil(x0))}" y="${Y(Math.ceil(y0))}"><rect width="${s}" height="${s}" fill="#f7f2ea"/><path d="M ${s} 0 L 0 0 0 ${s}" fill="none" stroke="#ebe2d4" stroke-width="1"/></pattern>
+    <linearGradient id="${uid}-wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a6446"/><stop offset="1" stop-color="#5e412c"/></linearGradient>
+    <filter id="${uid}-sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.5" flood-opacity=".25"/></filter></defs>
+    <rect x="3" y="3" width="${W-6}" height="${H-6}" rx="14" fill="url(#${uid}-tile)" stroke="#c9bfb1" stroke-width="5"/>`;
+  for (const q of geo.queue) {
+    const [cx, cy] = centre(q, X, Y);
+    g += `<polygon points="${poly(q,X,Y)}" fill="#fff4d6" fill-opacity=".75" stroke="#e0a500" stroke-width="1.5" stroke-dasharray="5 4" stroke-linejoin="round"/>
+      <text x="${cx}" y="${cy+4}" text-anchor="middle" font-size="10" font-weight="700" fill="#b38300" letter-spacing="1.5">SIRA</text>`;
+  }
+  for (const q of geo.counter) {
+    const [cx, cy] = centre(q, X, Y);
+    g += `<polygon points="${poly(q,X,Y)}" fill="url(#${uid}-wood)" stroke="#4a3322" stroke-width="1.5" stroke-linejoin="round" filter="url(#${uid}-sh)"/>
+      <g transform="translate(${cx},${cy})"><rect x="-24" y="-9" width="48" height="18" rx="9" fill="#fff" fill-opacity=".92"/><text y="4" text-anchor="middle" font-size="10" font-weight="800" fill="#5e412c" letter-spacing="1.5">KASA</text></g>`;
+  }
+  for (const [c, cam] of Object.entries(geo.cameras)) {
+    const [x,y] = cam.pos;
+    g += `<g transform="translate(${X(x)},${Y(y)}) rotate(${cam.dir})"><path d="M0 0 L46 -22 A50 50 0 0 1 46 22 Z" fill="#5d6b64" fill-opacity=".08"/>
+      <rect x="-8" y="-6" width="13" height="12" rx="2.5" fill="#46524c"/><path d="M5 -3l6 -3v12l-6 -3z" fill="#46524c"/></g>
+      <text x="${X(x)}" y="${Y(y)+19}" text-anchor="middle" font-size="8.5" fill="#6b7570" font-weight="600">${camName(+c)}</text>`;
+  }
+  g += `<g class="tables"></g><g class="people"></g></svg>`;
+  box.innerHTML = g;
+  box._plan = {geo, X, Y, uid, tables: box.querySelector(".tables"), people: box.querySelector(".people"), dots: new Map()};
+}
+function updatePlan(box, occupied, acts, positions){
+  const P = box._plan; if (!P) return;
+  let g = "";
+  for (const [id, pts] of Object.entries(P.geo.tables)) {
+    const full = occupied.has(+id), a = acts[id], [cx, cy] = centre(pts, P.X, P.Y);
+    g += `<polygon points="${poly(pts,P.X,P.Y)}" fill="${full ? "#fde4e2" : "#e2f4e8"}" stroke="${full ? "#d64545" : "#2f9e5b"}" stroke-width="2.2" stroke-linejoin="round" filter="url(#${P.uid}-sh)"/>
+      <text x="${cx}" y="${cy + (a ? -1 : 4)}" text-anchor="middle" font-size="12" font-weight="800" fill="${full ? "#a82a2a" : "#1d6b40"}">M${id}</text>`;
+    if (a) g += `<text x="${cx}" y="${cy+11}" text-anchor="middle" font-size="8.5" font-weight="700" fill="${ACT[a] || "#555"}">${a}</text>`;
+  }
+  P.tables.innerHTML = g;
+  const seen = new Set();
+  for (const [id, x, y, st] of positions) {
+    seen.add(id);
+    let d = P.dots.get(id);
+    if (!d) {
+      d = document.createElementNS("http://www.w3.org/2000/svg", "g"); d.setAttribute("class", "person");
+      d.innerHTML = `<circle r="6.5" stroke="#fff" stroke-width="2"/><text y="-9" text-anchor="middle" font-size="8.5" font-weight="700" fill="#1d2420" paint-order="stroke" stroke="#fff" stroke-width="2.5">G${id}</text>`;
+      P.people.appendChild(d); P.dots.set(id, d);
+    }
+    d.style.transform = `translate(${P.X(x).toFixed(1)}px,${P.Y(y).toFixed(1)}px)`;
+    d.querySelector("circle").setAttribute("fill", st === "masa" ? "#1d2420" : st === "kuyruk" ? "#e0a500" : "#94a3b8");
+  }
+  for (const [id, d] of P.dots) if (!seen.has(id)) { d.remove(); P.dots.delete(id); }
+}
+
+// ---------- ortak: yan panel, masa kartları, uyarılar ----------
+function buildSide(box, prefix){
+  box.innerHTML = `<div class="tabs"><span class="on" data-t="plan">Kat Planı</span><span data-t="people">Kişiler (<b id="${prefix}-np">0</b>)</span><span data-t="alerts">Uyarılar (<b id="${prefix}-na">0</b>)</span></div>
+    <div data-v="plan" class="plan"><div id="${prefix}-plan"></div>
+      <div class="legend"><span><i style="background:#fde4e2;border:1.5px solid #d64545"></i>Dolu masa</span><span><i style="background:#e2f4e8;border:1.5px solid #2f9e5b"></i>Boş masa</span><span><i style="background:#1d2420;border-radius:50%"></i>Masada</span><span><i style="background:#e0a500;border-radius:50%"></i>Sırada</span><span><i style="background:#94a3b8;border-radius:50%"></i>Diğer</span></div></div>
+    <div data-v="people" class="plist" style="display:none" id="${prefix}-people"></div>
+    <div data-v="alerts" class="alerts" style="display:none" id="${prefix}-alerts"></div>`;
+  box.querySelectorAll(".tabs span").forEach(s => s.onclick = () => {
+    box.querySelectorAll(".tabs span").forEach(x => x.classList.toggle("on", x === s));
+    box.querySelectorAll("[data-v]").forEach(v => v.style.display = v.dataset.v === s.dataset.t ? "" : "none"); });
+}
+function renderPeopleList(prefix, people){
+  $(prefix + "-np").textContent = people.length;
+  const q = people.filter(p => p.state === "kuyruk"), m = people.filter(p => p.state === "masa");
+  const row = p => `<div class="prow ${p.state === "kuyruk" ? "q" : ""}"><span class="idtag">G${p.id}</span><span>${p.state === "kuyruk" ? '<span class="pill" style="background:var(--queue)">Sırada</span>' : `Masa ${p.table}`}</span><span class="timer" title="${p.state === "kuyruk" ? "sırada geçen süre" : "masada geçen süre"}">${fmt(p.elapsed)}</span></div>`;
+  $(prefix + "-people").innerHTML = (q.length ? `<div class="sec">Sırada bekleyen (${q.length})</div>` + q.map(row).join("") : "")
+    + (m.length ? `<div class="sec">Masada oturan (${m.length})</div>` + m.map(row).join("") : "")
+    || '<p class="muted">Şu anda masada ya da sırada kimse yok.</p>';
+}
+function renderAlerts(prefix, alerts){
+  $(prefix + "-na").textContent = alerts.length;
+  $(prefix + "-alerts").innerHTML = alerts.length ? [...alerts].reverse().map(a => `<div class="arow"><span class="pill" style="background:${a.kind === "empty" ? "var(--free)" : "var(--full)"}">${a.kind === "empty" ? "boşaldı" : "doldu"}</span><b>Masa ${a.table}</b><span class="muted" style="margin-left:auto">${fmt(a.t)}</span></div>`).join("") : '<p class="muted">Henüz uyarı yok.</p>';
+}
+const toastSeen = {};
+function toastAlerts(key, alerts){
+  const last = toastSeen[key] ?? -1;
+  for (const a of alerts) if (a.id > last && a.kind === "empty") {
+    const t = el("div", {class:"toast"}, `<b>Masa ${a.table} boşaldı</b><span class="muted">${fmt(a.t)} · yeni müşteriye hazır</span>`);
+    $("toasts").appendChild(t); setTimeout(() => t.remove(), 6000);
+  }
+  if (alerts.length) toastSeen[key] = Math.max(last, alerts[alerts.length - 1].id);
+}
+function renderTableCards(box, tables){
+  box.innerHTML = tables.map(t => `<div class="tcard ${t.full ? "full" : "free"}"><span class="t">M${t.id}</span> <span class="st">${t.full ? "DOLU" : "BOŞ"}</span>
+    <div class="muted" style="font-size:12px">${t.full ? `${t.count} kişi` : "&nbsp;"}</div>
+    <div style="margin-top:4px">${t.activity ? `<span class="pill" style="background:${ACT[t.activity]}">${t.activity}</span> <span class="muted" style="font-size:11px">${t.prob != null ? t.prob.toFixed(2) : ""}</span>` : '<span class="muted" style="font-size:12px">—</span>'}</div></div>`).join("");
+}
+function chips(box, s){
+  box.innerHTML = `<span class="chip ${s.occupied ? "red" : ""}">Dolu masa <b>${s.occupied} / ${s.ntables}</b></span><span class="chip">Masada <b>${s.seated}</b></span><span class="chip">Sırada <b>${s.queue}</b></span><span class="chip">Görülen kişi <b>${s.unique}</b></span>`;
+}
+function camSelector(box, cams, vp){
+  box.innerHTML = `<span class="on" data-v="all">Tümü</span>` + cams.map((c,i) => `<span data-v="${i}">${camName(c)}</span>`).join("");
+  const set = v => { const media = vp.querySelector("img,video");
+    vp.classList.toggle("single", v !== "all");
+    media.style.left = v === "all" ? "0" : (+v % 2 ? "-100%" : "0"); media.style.top = v === "all" ? "0" : (+v >= 2 ? "-100%" : "0"); };
+  box.querySelectorAll("span").forEach(s => s.onclick = () => { box.querySelectorAll("span").forEach(x => x.classList.toggle("on", x === s)); set(s.dataset.v); });
+  set("all");
+}
+
+// ---------- canlı ----------
+let liveTimer = null, liveInfo = null, liveStreamOn = false;
+buildSide($("lv-side"), "lv");
+function resetLiveView(){
+  if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+  liveStreamOn = false; $("lv-img").removeAttribute("src");
+  $("lv-overlay").style.display = ""; $("lv-start").style.display = ""; $("lv-start").textContent = "▶ Canlı işlemeyi başlat"; $("lv-bar").style.display = "none";
+  $("lv-msg").textContent = clip ? `${clip.seq}: dört kamera kare kare işlenecek` : "";
+  $("lv-sub").textContent = "Sonuçlar ~10 sn gecikmeyle canlı yayınlanır: masa, sıra ve grup aktivitesi kararları bu süre kadar ileriyi görerek verilir.";
+  $("lv-stop").disabled = true; $("navdot").classList.remove("on");
+  $("lv-tables").innerHTML = ""; $("livebar").innerHTML = ""; $("lv-clock").textContent = "--:-- / --:--"; $("lv-lag").textContent = "";
+  camSelector($("lv-cams"), clip ? clip.cams : [], $("lv-vp"));
+  $("lv-plan").innerHTML = ""; $("lv-plan")._plan = null; renderPeopleList("lv", []); renderAlerts("lv", []);
+}
+$("lv-start").onclick = async () => {
+  $("lv-start").style.display = "none"; $("lv-bar").style.display = ""; $("lv-bar").querySelector("i").style.width = "0";
+  $("lv-msg").textContent = "Modeller yükleniyor…"; $("lv-sub").textContent = "";
+  toastSeen.live = -1; liveInfo = null; liveStreamOn = false;
+  await fetch("api/live/start?id=" + encodeURIComponent(clip.id));
+  $("lv-stop").disabled = false; $("navdot").classList.add("on");
+  liveTimer = setInterval(pollLive, 400);
+};
+$("lv-stop").onclick = async () => { await fetch("api/live/stop"); resetLiveView(); };
+let polling = false;
+async function pollLive(){
+  if (polling) return; polling = true;
+  try {
+    if (!liveInfo || !liveInfo.plan) {
+      liveInfo = await (await fetch("api/live/info")).json();
+      if (liveInfo.plan) buildPlan($("lv-plan"), liveInfo.plan, planBounds(liveInfo.plan, []));
+    }
+    const s = await (await fetch("api/live/state")).json();
+    if (s.status === "error") { clearInterval(liveTimer); liveTimer = null; $("lv-msg").textContent = "Hata: " + (s.error || "").split("\n")[0]; $("lv-bar").style.display = "none"; $("navdot").classList.remove("on"); return; }
+    if (s.frame == null) {
+      if (s.processed) { const n = s.lag_frames || 15; $("lv-msg").textContent = "Yayın başlıyor…"; $("lv-sub").textContent = `${s.processed} / ${n} kare işlendi`;
+        $("lv-bar").querySelector("i").style.width = Math.min(100, 100 * s.processed / n) + "%"; }
+      return;
+    }
+    if (!liveStreamOn) { $("lv-img").src = "api/live/stream.mjpg?ts=" + Date.now(); liveStreamOn = true; $("lv-overlay").style.display = "none"; }
+    $("lv-clock").textContent = `${fmt(s.t)} / ${fmt(s.duration)}`;
+    $("lv-lag").textContent = s.processed >= s.total ? "işleme bitti, tampon yayınlanıyor" : `işlenen ${fmt(s.processed / FPS)} · yayın ${s.lag != null ? Math.round(s.lag) : "?"} sn geride`;
+    s.ntables = s.tables.length;
+    chips($("livebar"), s);
+    renderTableCards($("lv-tables"), s.tables);
+    const acts = {}; s.tables.forEach(t => { if (t.activity) acts[t.id] = t.activity; });
+    updatePlan($("lv-plan"), new Set(s.tables.filter(t => t.full).map(t => t.id)), acts, s.positions);
+    renderPeopleList("lv", s.people); renderAlerts("lv", s.alerts); toastAlerts("live", s.alerts);
+    if (s.status === "finished") {
+      clearInterval(liveTimer); liveTimer = null; $("navdot").classList.remove("on"); $("lv-stop").disabled = true;
+      $("lv-overlay").style.display = ""; $("lv-bar").style.display = "none"; $("lv-start").style.display = "";
+      $("lv-start").style.display = "none";
+      $("lv-msg").textContent = "Canlı işleme bitti. Kesin sonuçlar hazırlanıyor…";
+      $("lv-sub").textContent = "Kareler yeniden işlenmez: aynı çalıştırmanın kayıtlarıyla kimlikler bütün kesit üzerinden düzeltilir, personel birleştirilir; sonra istatistik, grup aktivitesi ve sonuç videosu.";
+      $("lv-bar").style.display = ""; $("lv-bar").querySelector("i").style.width = "0";
+      liveTimer = setInterval(pollFinal, 1500);
+    }
+  } finally { polling = false; }
+}
+
+const FINAL_STEPS = ["Kimlikler bütün kesit üzerinden düzeltiliyor", "Masa ve sıra istatistikleri", "Grup aktivitesi ve sonuç videosu", "Dashboard verisi"];
+async function pollFinal(){
+  const info = await (await fetch("api/live/info")).json(), f = info.final || {};
+  if (f.status === "running") {
+    const i = FINAL_STEPS.indexOf(f.step);
+    $("lv-msg").textContent = `Kesin sonuçlar hazırlanıyor (${i + 1}/${FINAL_STEPS.length}): ${f.step}…`;
+    $("lv-bar").querySelector("i").style.width = (100 * Math.max(0, i) / FINAL_STEPS.length) + "%";
+    return;
+  }
+  if (f.status !== "done" && f.status !== "error") return;
+  clearInterval(liveTimer); liveTimer = null;
+  $("lv-bar").style.display = "none"; $("lv-start").style.display = ""; $("lv-start").textContent = "↻ Yeniden başlat";
+  if (f.status === "error") { $("lv-msg").textContent = "Kesin sonuç üretilemedi: " + f.step; $("lv-sub").textContent = ""; return; }
+  $("lv-msg").textContent = "Kesin sonuçlar hazır.";
+  $("lv-sub").innerHTML = 'Genel Bakış, Kayıt Analizi, Kişi Takibi ve Analiz sayfaları bu çalıştırmanın sonuçlarını gösteriyor. <a href="#" onclick="go(\'replay\');return false">Kayıt Analizi’ne git</a>';
+  clip.has_results = true;
+  const opt = [...$("clip").options].find(o => o.value === clip.id); if (opt) opt.textContent = opt.textContent.replace(" (kesin sonuç yok)", "");
+  await loadResults(clip.id);
+}
+
+// ---------- kayıt analizi (kesin sonuç) ----------
+buildSide($("rp-side"), "rp");
+function renderReplayStatic(){
+  camSelector($("rp-cams"), D.cameras.map(c => c.cam), $("rp-vp"));
+  const pts = D.timeline.flatMap(x => x.pos.map(p => [p[1], p[2]]));
+  const xs = pts.map(p => p[0]).sort((a,b) => a-b), ys = pts.map(p => p[1]).sort((a,b) => a-b);
+  const q = (arr, k) => arr[Math.floor(k * (arr.length - 1))];
+  buildPlan($("rp-plan"), D.plan, D.plan ? planBounds(D.plan, pts.length ? [[q(xs,.02), q(ys,.02)], [q(xs,.98), q(ys,.98)]] : []) : null);
+  D.alerts = []; const start = D.times[0] || 0;
+  D.periods.forEach(p => { if (p.baslangic_sn > start + .5) D.alerts.push({t: p.baslangic_sn, table: p.masa, kind: p.durum === "dolu" ? "full" : "empty"}); });
+  D.alerts.sort((a,b) => a.t - b.t); D.alerts.forEach((a,i) => a.id = i);
+  toastSeen.replay = -1;
+}
+function frameAt(t){
+  const T = D.times; let lo = 0, hi = T.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (T[m] <= t + 1e-6) lo = m; else hi = m - 1; }
+  return D.timeline[lo];
+}
+let seeking = false;
+function updateReplay(){
+  if (!D) return;
+  const t = video.currentTime || 0, fr = frameAt(t);
+  $("clock").textContent = `${fmt(t)} / ${fmt(D.duration)}`;
+  if (!seeking) $("seek").value = Math.round(1000 * t / D.duration);
+  $("play").textContent = video.paused ? "▶" : "❚❚";
+  const occ = new Set(fr.occ), counts = {};
+  D.sittings.forEach(s => { if (s.baslangic_sn <= fr.t && fr.t < s.bitis_sn) counts[s.masa] = (counts[s.masa] || 0) + 1; });
+  const tables = D.tables.map(tb => { const a = fr.act[String(tb.id)]; return {id: tb.id, full: occ.has(tb.id), count: counts[tb.id] || 0, activity: a && occ.has(tb.id) ? a[0] : null, prob: a ? a[1] : null}; });
+  renderTableCards($("rp-tables"), tables);
+  const people = [];
+  D.waits.forEach(w => { if (w.baslangic_sn <= fr.t && fr.t < w.bitis_sn) people.push({id: w.global_id, state: "kuyruk", elapsed: fr.t - w.baslangic_sn}); });
+  D.sittings.forEach(s => { if (s.baslangic_sn <= fr.t && fr.t < s.bitis_sn) people.push({id: s.global_id, state: "masa", table: s.masa, elapsed: fr.t - s.baslangic_sn}); });
+  people.sort((a,b) => b.elapsed - a.elapsed);
+  renderPeopleList("rp", people);
+  chips($("rp-bar"), {occupied: occ.size, ntables: D.tables.length, seated: people.filter(p => p.state === "masa").length, queue: people.filter(p => p.state === "kuyruk").length, unique: fr.seen});
+  const acts = {}; tables.forEach(x => { if (x.activity) acts[x.id] = x.activity; });
+  updatePlan($("rp-plan"), occ, acts, fr.pos);
+  const past = D.alerts.filter(a => a.t <= fr.t);
+  renderAlerts("rp", past);
+  if (page === "replay" && !video.paused && !seeking) toastAlerts("replay", past);
+  else toastSeen.replay = past.length ? past[past.length-1].id : -1;  // sarınca eski uyarılar gösterilmez
+}
+$("play").onclick = () => video.paused ? video.play() : video.pause();
+$("seek").oninput = e => { seeking = true; video.currentTime = D.duration * e.target.value / 1000; };
+$("seek").onchange = () => { seeking = false; };
+$("rate").onchange = e => video.playbackRate = +e.target.value;
+video.addEventListener("timeupdate", updateReplay); video.addEventListener("seeked", updateReplay);
+video.addEventListener("play", updateReplay); video.addEventListener("pause", updateReplay);
+function jump(t, cam){ go("replay"); const i = D.cameras.findIndex(c => c.cam === cam);
+  const sel = $("rp-cams").querySelectorAll("span"); (sel[i >= 0 ? i + 1 : 0] || sel[0]).click();
+  video.currentTime = t; video.pause(); updateReplay(); }
+
+// ---------- genel bakış ----------
+const IC = {
+  occ:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h18M6 7v12M18 7v12M9 11h6"/></svg>',
+  user:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7"/></svg>',
+  clock:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
+  link:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8 7l8 9M8.5 6h7"/></svg>',
+  queue:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="7" r="2"/><circle cx="12" cy="7" r="2"/><circle cx="18" cy="7" r="2"/><path d="M3 17h18"/></svg>'};
+const kpiCard = (icon, lab, val, note="") => `<div class="card kpi"><div class="ic">${icon}</div><div class="lab">${lab}</div><div class="val">${val}</div><div class="note">${note}</div></div>`;
+function renderOverview(){
+  const k = D.kpi;
+  $("kpis").innerHTML =
+    kpiCard(IC.occ, "Tepe masa doluluğu", k.peak_occupancy+"%", `${k.tables_used_peak[0]} / ${k.tables_used_peak[1]} masa aynı anda`) +
+    kpiCard(IC.user, "Tekil kişi", k.unique_people, k.staff ? `+ ${k.staff} personel (sayılmaz)` : "") +
+    kpiCard(IC.clock, "Ort. oturma süresi", k.avg_sit != null ? dur(k.avg_sit) : "–", "masa başına oturuş") +
+    kpiCard(IC.queue, "Ort. sırada bekleme", k.avg_wait != null ? dur(k.avg_wait) : "–", `${k.waiting_people} kişi bekledi`) +
+    kpiCard(IC.link, "Kameralar arası iz", k.cross_camera, `${k.unique_people} kişiden en az 2 kamerada`);
+  $("ncam").textContent = D.cameras.length; $("sync").textContent = `Eşzamanlı · ${fmt(D.duration)}`;
+  $("tiles").innerHTML = "";
+  D.cameras.forEach(c => { const t = el("div", {class:"tile"}, `<img src="${D.base+c.img}" alt=""><span class="tag">${camName(c.cam)}</span>`);
+    t.onclick = () => jump(0, c.cam); $("tiles").appendChild(t); });
+  areaChart($("ov-occ"), D.timeline.map(x => [x.t, 100*x.occ.length/Math.max(1,D.tables.length)]), {ymax:100, unit:"%", h:150});
+  actBars($("ov-act"), $("act-legend"));
+}
+
+// ---------- kişi takibi ----------
+let selPerson = null;
+function renderPeople(){
+  const guests = D.people.filter(p => !p.staff);
+  $("np2").textContent = guests.length;
+  const draw = () => {
+    const q = $("search").value.trim().replace(/^[#gG]+/, "");
+    const rows = D.people.filter(p => !q || String(p.id).startsWith(q));
+    $("ptable").innerHTML = rows.map(p => `<tr data-id="${p.id}" class="${p.id === selPerson ? "sel" : ""}"><td><span class="idtag">G${p.id}</span>${p.staff ? ' <span class="pill" style="background:var(--staff)">personel</span>' : ""}</td><td>${fmt(p.first)}</td><td>${dur(p.visible)}</td></tr>`).join("");
+    document.querySelectorAll("#ptable tr").forEach(tr => tr.onclick = () => { selPerson = +tr.dataset.id; draw(); showPerson(); });
+  };
+  $("search").oninput = draw;
+  selPerson = (guests[0] || D.people[0] || {}).id; draw(); showPerson();
+}
+function showPerson(){
+  const p = D.people.find(x => x.id === selPerson); if (!p) return;
+  const ncam = Object.keys(p.cams).length;
+  const sit = p.seated.map(s => `masa ${s[0]} (${dur(s[2]-s[1])})`).join(", ");
+  $("pdetail").innerHTML = `<span class="pid">G${p.id}</span>${p.staff ? ' <span class="pill" style="background:var(--staff)">personel</span>' : ""}
+    <p class="muted" style="margin:8px 0 6px">${ncam} kamerada görüldü · Toplam görünme ${dur(p.visible)} · ${fmt(p.first)} – ${fmt(p.last)}${sit ? " · Oturdu: "+sit : ""}${p.queue.length ? " · Sırada " + dur(p.queue.reduce((a,q)=>a+q[1]-q[0],0)) : ""}</p>`;
+  const rows = D.cameras.map((c, i) => ({label: camName(c.cam), segs: p.cams[String(c.cam)] || [], color: ["#2fa36f","#3b7dd8","#a47fd6","#f0a04b"][i % 4], cam: c.cam}));
+  if (p.seated.length) rows.push({label:"Masada", segs:p.seated.map(s => [s[1], s[2], "masa "+s[0]]), color:"#1d2420"});
+  if (p.queue.length) rows.push({label:"Sırada", segs:p.queue, color:"#e0a500"});
+  ganttChart($("ptimeline"), rows);
+  $("nthumb").textContent = p.thumbs.length;
+  $("thumbs").innerHTML = "";
+  p.thumbs.forEach(th => { const e = el("div", {class:"thumb"}, `<img src="${D.base+th.src}" alt=""><span class="tag">${camName(th.cam)}</span><span class="tm">${fmt(th.t)}</span>`);
+    e.onclick = () => jump(th.t, th.cam); $("thumbs").appendChild(e); });
+}
+
+// ---------- grafikler ----------
+function axisX(W, H, m, tmax){
+  let g = ""; const step = tmax > 150 ? 60 : 30;
+  for (let s = 0; s <= tmax + 1e-6; s += step) { const x = m.l + (W - m.l - m.r) * s / tmax;
+    g += `<text x="${x}" y="${H - 4}" text-anchor="middle" font-size="10" fill="#6b7570">${s}sn</text>`; }
+  return g;
+}
+function areaChart(box, pts, {ymax, unit="", h=170, step=false}){
+  const W = 520, H = h, m = {l:36, r:10, t:10, b:20}, tmax = D.duration;
+  const X = t => m.l + (W - m.l - m.r) * t / tmax, Y = v => m.t + (H - m.t - m.b) * (1 - v / ymax);
+  let g = `<svg viewBox="0 0 ${W} ${H}">`;
+  for (let i = 0; i <= 4; i++) { const v = ymax * i / 4, y = Y(v);
+    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}" stroke="#eef1ef"/><text x="${m.l - 6}" y="${y + 3}" text-anchor="end" font-size="10" fill="#6b7570">${Math.round(v)}${unit}</text>`; }
+  let d = ""; pts.forEach(([t, v], i) => { const x = X(t), y = Y(v); if (!i) d += `M${x},${y}`; else d += step ? `H${x}V${y}` : `L${x},${y}`; });
+  g += `<path d="${d}L${X(pts[pts.length-1][0])},${Y(0)}L${X(pts[0][0])},${Y(0)}Z" fill="#2fa36f" fill-opacity=".14"/><path d="${d}" fill="none" stroke="#1f8a5b" stroke-width="2"/>`;
+  g += axisX(W, H, m, tmax) + `<line class="cross" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" stroke="#1d2420" stroke-dasharray="3 3" visibility="hidden"/><circle class="dot" r="4" fill="#1f8a5b" stroke="#fff" stroke-width="2" visibility="hidden"/>`;
+  g += `<rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent"/></svg>`;
+  box.innerHTML = g;
+  const svg = box.querySelector("svg"), cross = svg.querySelector(".cross"), dot = svg.querySelector(".dot");
+  svg.onmousemove = ev => { const r = svg.getBoundingClientRect(), t = ((ev.clientX - r.left) * W / r.width - m.l) / (W - m.l - m.r) * tmax;
+    if (t < 0 || t > tmax) { hideTip(); return; }
+    let best = pts[0]; for (const p of pts) if (p[0] <= t) best = p; const x = X(best[0]);
+    cross.setAttribute("x1", x); cross.setAttribute("x2", x); cross.setAttribute("visibility", "visible");
+    dot.setAttribute("cx", x); dot.setAttribute("cy", Y(best[1])); dot.setAttribute("visibility", "visible");
+    showTip(ev, `${fmt(best[0])} · <b>${Math.round(best[1])}${unit}</b>`); };
+  svg.onmouseleave = () => { hideTip(); cross.setAttribute("visibility","hidden"); dot.setAttribute("visibility","hidden"); };
+}
+function actBars(box, legendBox){
+  const cls = ["Working","Eating","Fighting","Other"];
+  const tabs = D.tables.filter(t => Object.keys(t.activity).length);
+  if (!D.has_activity || !tabs.length) { box.innerHTML = '<p class="muted">Bu kesitte masa aktivitesi yok.</p>'; legendBox.innerHTML = ""; return; }
+  const W = 520, rowH = 26, m = {l:40, r:56}, H = tabs.length * rowH + 4, tmax = Math.max(...tabs.map(t => cls.reduce((a,k) => a + (t.activity[k]||0), 0)));
+  let g = `<svg viewBox="0 0 ${W} ${H}">`;
+  tabs.forEach((t, i) => { let x = m.l; const y = i * rowH + 3, tot = cls.reduce((a,k) => a + (t.activity[k]||0), 0);
+    g += `<text x="${m.l - 8}" y="${y + 14}" text-anchor="end" font-size="11" font-weight="700" fill="#1d2420">M${t.id}</text>`;
+    cls.forEach(k => { const v = t.activity[k] || 0; if (!v) return; const w = (W - m.l - m.r) * v / tmax;
+      g += `<rect x="${x}" y="${y}" width="${Math.max(w - 2, 1)}" height="18" rx="3" fill="${ACT[k]}" data-tip="M${t.id} · ${k}: <b>${dur(v)}</b> (%${Math.round(100*v/tot)})"/>`; x += w; });
+    g += `<text x="${x + 6}" y="${y + 13}" font-size="10" fill="#6b7570">${dur(tot)}</text>`; });
+  box.innerHTML = g + "</svg>";
+  box.querySelectorAll("[data-tip]").forEach(r => { r.onmousemove = ev => showTip(ev, r.dataset.tip); r.onmouseleave = hideTip; });
+  legendBox.innerHTML = cls.map(k => `<span><i style="background:${ACT[k]}"></i>${k}</span>`).join("");
+}
+function ganttChart(box, rows){
+  const W = 620, m = {l:70, r:10, t:6, b:20}, rowH = 22, H = rows.length * rowH + m.t + m.b, tmax = D.duration;
+  const X = t => m.l + (W - m.l - m.r) * t / tmax;
+  let g = `<svg viewBox="0 0 ${W} ${H}">`;
+  rows.forEach((r, i) => { const y = m.t + i * rowH;
+    g += `<text x="${m.l - 8}" y="${y + 13}" text-anchor="end" font-size="11" fill="#46524c">${r.label}</text><line x1="${m.l}" x2="${W - m.r}" y1="${y + 9}" y2="${y + 9}" stroke="#eef1ef"/>`;
+    r.segs.forEach(s => g += `<rect x="${X(s[0])}" y="${y + 3}" width="${Math.max(X(s[1]) - X(s[0]), 2)}" height="12" rx="4" fill="${r.color}" style="cursor:pointer" data-t="${s[0]}" data-cam="${r.cam || ""}" data-tip="${r.label}${s[2] ? " · "+s[2] : ""}: ${fmt(s[0])} – ${fmt(s[1])}"/>`); });
+  g += axisX(W, H, m, tmax) + "</svg>";
+  box.innerHTML = g;
+  box.querySelectorAll("[data-tip]").forEach(r => { r.onmousemove = ev => showTip(ev, r.dataset.tip + " · tıkla: kayıtta o ana git"); r.onmouseleave = hideTip;
+    r.onclick = () => { hideTip(); jump(+r.dataset.t, r.dataset.cam ? +r.dataset.cam : null); }; });
+}
+function histChart(box, values, bins){
+  const W = 520, H = 130, m = {l:30, r:10, t:16, b:20};
+  const counts = bins.map(([lo, hi]) => values.filter(v => v >= lo && v < hi).length), cmax = Math.max(1, ...counts);
+  const bw = (W - m.l - m.r) / bins.length;
+  let g = `<svg viewBox="0 0 ${W} ${H}">`;
+  counts.forEach((c, i) => { const h = (H - m.t - m.b) * c / cmax, x = m.l + i * bw;
+    g += `<rect x="${x + 6}" y="${H - m.b - h}" width="${bw - 12}" height="${Math.max(h, 0)}" rx="4" fill="#2fa36f" data-tip="${bins[i][2]}: <b>${c} oturuş</b>"/>
+      <text x="${x + bw/2}" y="${H - m.b - h - 4}" text-anchor="middle" font-size="10" fill="#46524c">${c}</text>
+      <text x="${x + bw/2}" y="${H - 5}" text-anchor="middle" font-size="10" fill="#6b7570">${bins[i][2]}</text>`; });
+  box.innerHTML = g + "</svg>";
+  box.querySelectorAll("[data-tip]").forEach(r => { r.onmousemove = ev => showTip(ev, r.dataset.tip); r.onmouseleave = hideTip; });
+}
+
+// ---------- analiz ----------
+function renderAnalytics(){
+  areaChart($("an-occ"), D.timeline.map(x => [x.t, 100*x.occ.length/Math.max(1,D.tables.length)]), {ymax:100, unit:"%"});
+  const um = Math.max(5, Math.ceil(D.kpi.unique_people / 5) * 5);
+  areaChart($("an-uniq"), D.timeline.map(x => [x.t, x.seen]), {ymax:um, step:true});
+  $("an-tables").innerHTML = D.tables.map(t => `<div class="${t.occ_ratio ? "" : "zero"}" title="${t.unique} farklı kişi, en çok ${t.max_people} kişi"><b>M${t.id}</b>${Math.round(100*t.occ_ratio)}%</div>`).join("");
+  actBars($("an-act"), $("act-legend2"));
+  $("an-cams").innerHTML = D.cameras.map(c => `<tr><td>${camName(c.cam)}</td><td>${c.avg_people.toFixed(1)}</td><td>${c.max_people}</td><td>${c.people_seen}</td></tr>`).join("");
+  histChart($("an-dwell"), D.sittings.map(s => s.sure_sn), [[0,30,"<30 sn"],[30,60,"30–60 sn"],[60,90,"1–1,5 dk"],[90,1e9,">1,5 dk"]]);
+  $("an-wait").innerHTML = D.waits.length ? `<table><thead><tr><th>Kişi</th><th>Başlangıç</th><th>Bitiş</th><th>Süre</th></tr></thead><tbody>${D.waits.map(w => `<tr onclick="jump(${w.baslangic_sn}, null)"><td class="idtag">G${w.global_id}</td><td>${fmt(w.baslangic_sn)}</td><td>${fmt(w.bitis_sn)}</td><td>${dur(w.sure_sn)}</td></tr>`).join("")}</tbody></table>` : '<p class="muted">Bu kesitte sırada bekleyen yok.</p>';
+}
+
+// ---------- ayarlar ----------
+function renderSettings(){
+  $("set-clip").innerHTML = [["Mekân", D.venue_name], ["Kesit", D.sequence], ["Kamera", D.cameras.map(c => camName(c.cam)).join(", ")], ["Süre", dur(D.duration)]].map(([k,v]) => `<tr><td>${k}</td><td><b>${v}</b></td></tr>`).join("");
+  $("set-params").innerHTML = Object.entries(D.settings).map(([k,v]) => `<tr><td>${k}</td><td><b>${v === true ? "açık" : v === false ? "kapalı" : v}</b></td></tr>`).join("");
+  const tabs = $("roi-tabs"); tabs.innerHTML = "";
+  D.cameras.forEach((c, i) => { const s = el("span", {}, camName(c.cam));
+    s.onclick = () => { tabs.querySelectorAll("span").forEach((x, j) => x.classList.toggle("on", j === i)); $("roi").src = D.base + c.roi; $("roi-cam").textContent = s.textContent; };
+    tabs.appendChild(s); });
+  tabs.querySelector("span").click();
+}
+init();
+</script>
+</body>
+</html>
