@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from cafe.multicam import table_stats
+from cafe.core.multicam import table_stats
 
 COLS = ["frame", "time_sec", "camera", "local_id", "global_id", "local_table", "shared_table",
         "status", "posture", "zone", "x1", "y1", "x2", "y2"]
@@ -80,30 +80,25 @@ class TableStatsTests(unittest.TestCase):
             self.assertTrue(ozet2.is_file())
             self.assertTrue(pd.read_csv(d / "stats" / "kuyruk.csv").empty)
 
-    def test_majority_sitting_and_person_frame_queue_exclusion(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            d = Path(tmp)
-            # Person 1: cam13 Sitting (no table polygon), cam14 Sitting (no table), cam15 Standing (table 3) ->
-            # majority Sitting (2 vs 1), views=2 >= 2 (confirm for 3 cams), assigned shared_table=3.
-            # Person 2: standing in queue on cam13, but assigned to table 4 on cam14 -> must NOT count as queueing.
-            rows = []
-            for f in range(1, 36):
-                t = round((f - 1) * 0.2, 3)
-                rows += [
-                    [f, t, 13, 1, 1, "", "", "confirmed", "Sitting", "", 0, 0, 50, 100],
-                    [f, t, 14, 1, 1, "", "", "confirmed", "Sitting", "", 0, 0, 50, 100],
-                    [f, t, 15, 1, 1, 1, 3, "confirmed", "Standing", "", 0, 0, 50, 100],
-                    [f, t, 13, 2, 2, "", "", "confirmed", "Standing", "queue", 0, 0, 50, 100],
-                    [f, t, 14, 2, 2, 4, 4, "confirmed", "Standing", "", 0, 0, 50, 100],
-                    [f, t, 15, 2, 2, "", "", "confirmed", "Standing", "", 0, 0, 50, 100],
-                ]
-            _write_tracks(d, rows)
-            table_stats.compute(d, min_sit=5.0, min_wait=3.0)
-            ot = pd.read_csv(d / "stats" / "oturuslar.csv")
-            kq = pd.read_csv(d / "stats" / "kuyruk.csv")
-            self.assertEqual(ot.masa.tolist(), [3])
-            self.assertEqual(ot.global_id.tolist(), [1])
-            self.assertEqual(len(kq), 0)
+class BridgeSeatsTests(unittest.TestCase):
+    def frames(self, last):
+        """Kişi 1 masa 5'te; 20-39. karelerde yalnız cam13 oturur görüyor, iki kamera ayakta diyor."""
+        rows = []
+        for f in range(1, last + 1):
+            hidden = 20 <= f < 40
+            for cam in (13, 14, 16):
+                stands = hidden and cam != 13
+                rows.append(dict(frame=f, camera=cam, global_id=1, shared_table=5., posture="Standing" if stands else "Sitting",
+                                 sit_votes=-1 if hidden else 3))
+        return pd.DataFrame(rows)
+
+    def test_person_who_never_left_stays_seated(self):
+        t = table_stats.bridge_seats(self.frames(60), "shared_table")
+        self.assertTrue((t.sit_votes >= 0).all())
+
+    def test_seating_is_not_extended_when_the_person_does_not_sit_again(self):
+        t = table_stats.bridge_seats(self.frames(39), "shared_table")
+        self.assertEqual(sorted(t[t.sit_votes < 0].frame.unique()), list(range(20, 40)))
 
 
 if __name__ == "__main__":

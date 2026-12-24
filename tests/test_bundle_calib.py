@@ -2,9 +2,9 @@ import unittest
 
 import numpy as np
 
-from cafe.multicam.camera_model import Camera, rotation_from_directions
+from cafe.core.multicam.camera_model import Camera, rotation_from_directions
 
-from cafe.tools import bundle_calib
+from cafe.tools.bundle_calib import tool as bundle_calib
 
 SIZE = (1920, 1080)
 F, K_LENS = 580.0, -0.38
@@ -73,7 +73,7 @@ def synthetic_landmarks(cams, noise=1.0, seed=0):
         q = cam.project(X)
         return (cam.depth(X) > 0).all() and ((q > 15) & (q < [w - 15, h - 15])).all(), q
 
-    data = {"sequence": "D_s01", "image_size": list(SIZE), "points": [], "lines": []}
+    data = {"sequence": "E_s01", "image_size": list(SIZE), "points": [], "lines": []}
     for i, (kind, group, X) in enumerate(pts):
         obs = {}
         for c, cam in cams.items():
@@ -136,7 +136,7 @@ class BundleTests(unittest.TestCase):
 
 class ValidationTests(unittest.TestCase):
     def test_helpers_are_exact_on_true_cameras(self):
-        from cafe.tools import validate_calib
+        from cafe.tools.validate_calib import tool as validate_calib
         cams = scene()
         head, foot = np.float64([[4.0, 3.0, 1.7]]), np.float64([[4.0, 3.0, 0]])
         for cam in cams.values():
@@ -147,7 +147,7 @@ class ValidationTests(unittest.TestCase):
         self.assertLess(max(errors), 1e-6)
 
     def test_v1_and_v8_respect_non_default_cams_and_missing_cam_subsample(self):
-        from cafe.tools import validate_calib
+        from cafe.tools.validate_calib import tool as validate_calib
         cams = {c - 8: m for c, m in scene().items()}
         data = synthetic_landmarks(cams, noise=0.0, seed=0)
         lvp = {"cameras": {str(c): {"R": m.R.tolist()} for c, m in cams.items()},

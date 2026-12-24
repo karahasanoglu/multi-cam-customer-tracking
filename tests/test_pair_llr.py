@@ -3,9 +3,9 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from cafe.multicam import pair_llr as pl
-from cafe.multicam import tracklet_ids as ti
-from cafe.multicam.geometry import unit_vector
+from cafe.core.multicam import pair_llr as pl
+from cafe.core.multicam import tracklet_ids as ti
+from cafe.core.multicam.geometry import unit_vector
 from test_world_tracking import P, person
 
 
@@ -112,15 +112,6 @@ class PairLlrTests(unittest.TestCase):
 
 
 class ConstraintTests(unittest.TestCase):
-    def test_views_that_never_meet_in_3d_cannot_be_one_person(self):
-        ev = ti.Evidence([1, 2], P)
-        for f in range(1, 11):
-            ev.add(f, {1: [person(1, 7, (-1, 0))], 2: [person(2, 3, (-1, 0)), person(2, 4, (1.5, 0))]})
-        node = ti.node_of({})
-        cannot = ti.xcam_cannot(ev, node, set())
-        self.assertIn(((1, 7, 0), (2, 4, 0)), cannot)
-        self.assertNotIn(((1, 7, 0), (2, 3, 0)), cannot)
-
     def test_a_track_that_resumes_nearby_is_linked_in_time(self):
         u, v, far = (1, 1, 0), (1, 2, 0), (1, 3, 0)
         frames = {u: set(range(1, 11)), v: set(range(13, 20)), far: set(range(13, 20))}

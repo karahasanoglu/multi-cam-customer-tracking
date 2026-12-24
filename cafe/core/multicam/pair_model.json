@@ -1,0 +1,32 @@
+{
+ "note": "Kameralar arası eşleşme modeli: aynı kişi log-oranı = coef · özellikler + intercept + bias (bkz. cafe/multicam/tracklet_ids.py). cafe/tools/fit_pair_model.py ile üretildi.",
+ "features": [
+  "agree",
+  "contradict",
+  "cos",
+  "no_cos",
+  "log_together"
+ ],
+ "coef": [
+  18.068725,
+  -7.378651,
+  7.914427,
+  0.235679,
+  0.043239
+ ],
+ "intercept": -5.465362,
+ "samples": 6628,
+ "positives": 590,
+ "bias": 1.0,
+ "trained_on": [
+  "E_s01",
+  "E_s02",
+  "E_s03"
+ ],
+ "leave_one_out_idf1": {
+  "E_s01": 0.9516,
+  "E_s02": 0.9761,
+  "E_s03": 0.9774,
+  "total": 0.9685
+ }
+}

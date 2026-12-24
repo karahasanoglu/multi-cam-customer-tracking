@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from cafe.multicam import tracklet_ids as ti
+from cafe.core.multicam import tracklet_ids as ti
 from test_world_tracking import P, person
 
 MODEL = dict(features=list(ti.FEATURES), coef=[9.3, -6.7, 2.3, .1, .4], intercept=-3.4, bias=1.0)

@@ -5,6 +5,7 @@ models/
 
 # Büyük veri: kareler ve videolar (Cafe_Dataset.zip'ten yeniden üretilir)
 data/cafe_rt/sequences/*/cam*/frames/
+cafe/dashboard/clips/*/cam*/
 *.mp4
 *.zip
 
@@ -25,3 +26,6 @@ __pycache__/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Aktivite verileri
+data/activity/

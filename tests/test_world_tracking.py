@@ -2,9 +2,9 @@ import unittest
 
 import numpy as np
 
-from cafe.multicam.camera_model import Camera
-from cafe.multicam.geometry import to_plane
-from cafe.multicam.world_tracking import Observation, WorldTracker
+from cafe.core.multicam.camera_model import Camera
+from cafe.core.multicam.geometry import to_plane
+from cafe.core.multicam.world_tracking import Observation, WorldTracker
 
 
 def look_at(centre, target=(0., 0., 1.)):

@@ -11,10 +11,10 @@ import cv2
 import numpy as np
 
 from cafe import config
-from cafe.tracking import common, zones
-from cafe.tracking.posture import TrackPosture, pose_features
-from cafe.tracking.reid import ReID, Relinker
-from cafe.tracking.runtime_io import open_source, publish, staging_directory
+from cafe.core.tracking import common, zones
+from cafe.core.tracking.posture import TrackPosture, pose_features
+from cafe.core.tracking.reid import ReID, Relinker
+from cafe.core.tracking.runtime_io import open_source, publish, staging_directory
 
 
 BOX = np.array([0., 0., 60., 100.])
@@ -140,7 +140,7 @@ class RuntimeTests(unittest.TestCase):
             cap = Mock()
             cap.read.side_effect = [(True, 1)] * 7 + [(False, None)]
             cap.get.side_effect = lambda prop: {cv2.CAP_PROP_FPS: rate, cv2.CAP_PROP_FRAME_COUNT: 7}.get(prop, 0)
-            with patch("cafe.tracking.runtime_io.cv2.VideoCapture", return_value=cap):
+            with patch("cafe.core.tracking.runtime_io.cv2.VideoCapture", return_value=cap):
                 with open_source(SimpleNamespace(video="input")) as (_, count, _, frames):
                     observations = list(frames)
             self.assertEqual(count, len(expected))
@@ -154,7 +154,7 @@ class RuntimeTests(unittest.TestCase):
             frames = root / "seq/cam01/frames"
             frames.mkdir(parents=True)
             (frames / "000001.jpg").write_bytes(b"broken")
-            with patch.object(config, "DATA_DIR", root):
+            with patch.object(config, "DATA_DIR", root), patch.object(config, "CLIPS_DIR", root / "none"):
                 with open_source(SimpleNamespace(video=None, seq="seq", cam=1)) as (_, _, _, images):
                     with self.assertRaisesRegex(ValueError, "000001"):
                         next(images)

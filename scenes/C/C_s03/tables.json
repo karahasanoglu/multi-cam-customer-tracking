@@ -1,0 +1,27 @@
+{
+ "note": "Kamera başına masa numarası -> ortak masa numarası; cafe/tools/match_tables.py --geometry ile masaların zemin planındaki konumlarından üretildi. Elle düzeltme: masa 1 uzun bar masası; kameralar onun farklı kısımlarını çizdiği için merkezler 0,9 m ayrık, tek ortak masa sayıldı. cam20 masa 2 ve 3 bölge numaraları ortak numaralarla aynı olacak şekilde değiştirildi.",
+ "17": {
+  "1": 1,
+  "2": 2,
+  "3": 3,
+  "4": 4
+ },
+ "18": {
+  "1": 1,
+  "2": 2,
+  "3": 3,
+  "4": 4
+ },
+ "19": {
+  "1": 1,
+  "2": 2,
+  "3": 3,
+  "4": 4
+ },
+ "20": {
+  "1": 1,
+  "2": 2,
+  "3": 3,
+  "4": 4
+ }
+}

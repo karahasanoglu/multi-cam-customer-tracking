@@ -1,0 +1,33 @@
+{
+ "A_s03": [
+  {"eski": 49, "yeni": 10, "kare": [1210, 1262]},
+  {"eski": 10, "yeni": 3, "kamera": 2, "kare": [1049, 1211]},
+  {"eski": 3, "yeni": 10, "kamera": 2, "kare": [1263, 1390]},
+  {"eski": 10, "yeni": 3, "kamera": 4, "kare": [1214, 1219]},
+  {"eski": 10, "yeni": 3, "kamera": 4, "kare": [1250, 1390]},
+  {"eski": 3, "yeni": 10, "kamera": 4, "kare": [1250, 1390]}
+ ],
+ "F_s06": [
+  {"eski": 24, "yeni": 8, "kamera": 5},
+  {"eski": 31, "yeni": 8, "kamera": 5}
+ ],
+ "F_s07": [
+  {"eski": 24, "yeni": 2, "kamera": 5}
+ ],
+ "E_s05": [
+  {"eski": 38, "yeni": 12, "kamera": 13, "kare": [830, 832]},
+  {"eski": 38, "yeni": 4, "kamera": 14, "kare": [856, 864]},
+  {"eski": 38, "yeni": 16},
+  {"eski": 12, "yeni": 9, "kamera": 13, "kare": [829, 832]},
+  {"eski": 16, "yeni": 9, "kamera": 13, "kare": [833, 864]},
+  {"eski": 16, "yeni": 4, "kamera": 13, "kare": [865, 875]},
+  {"eski": 16, "yeni": 9, "kamera": 13, "kare": [876, 943]},
+  {"eski": 4, "yeni": 9, "kamera": 13, "kare": [865, 866]},
+  {"eski": 4, "yeni": 9, "kamera": 13, "kare": [944, 1181]},
+  {"eski": 9, "yeni": 4, "kamera": 13, "kare": [892, 1181]},
+  {"eski": 4, "yeni": 11, "kamera": 14, "kare": [856, 864]},
+  {"eski": 16, "yeni": 7, "kamera": 14, "kare": [885, 923]},
+  {"eski": 7, "yeni": 16, "kamera": 14, "kare": [890, 890]},
+  {"eski": 7, "yeni": 12, "kamera": 14, "kare": [911, 923]}
+ ]
+}

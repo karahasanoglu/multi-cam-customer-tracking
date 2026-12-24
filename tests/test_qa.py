@@ -6,11 +6,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from cafe.multicam import camera_model
+from cafe.core.multicam import camera_model
 from cafe import config
-from cafe.multicam import qa
-from cafe.multicam import tracklet_ids as ti
-from cafe.multicam import world_tracking as wt
+from cafe.core.multicam import qa
+from cafe.core.multicam import tracklet_ids as ti
+from cafe.core.multicam import world_tracking as wt
 from test_world_tracking import CAMS, P, look_at, person
 
 
@@ -81,7 +81,7 @@ class QaTests(unittest.TestCase):
         self.assertEqual(out["orphans"], 0)
 
     def test_visible_cams_applies_lens_distortion(self):
-        cams = camera_model.load_cameras(config.seq_config("D_s01", "cameras"))
+        cams = camera_model.load_cameras(config.seq_config("E_s01", "cameras"))
         P_e = {c: m.P for c, m in cams.items()}
         ev = ti.Evidence(list(cams), P_e, {c: m.size for c, m in cams.items()},
                          lens={c: m.k for c, m in cams.items()})

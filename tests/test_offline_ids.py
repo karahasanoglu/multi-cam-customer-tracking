@@ -2,7 +2,7 @@ import unittest
 
 import pandas as pd
 
-from cafe.multicam.offline_ids import correct, id_changes
+from cafe.core.multicam.offline_ids import correct, id_changes
 
 
 def rows(*tracks):

@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from cafe.multicam.run import align_frames, compose_panes
+from cafe.core.video import align_frames, compose_panes
 
 
 class MultiCamTests(unittest.TestCase):

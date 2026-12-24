@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from cafe.multicam.camera_model import load_sequence_rig, save_cameras, table_conflicts, table_plan_centres
+from cafe.core.multicam.camera_model import load_sequence_rig, save_cameras, table_conflicts, table_plan_centres
 from test_bundle_calib import scene
 from test_world_tracking import CAMS
 
@@ -16,9 +16,9 @@ class RigTests(unittest.TestCase):
     def rig(self, models, cams, tables="{}"):
         with tempfile.TemporaryDirectory() as folder:
             path, table_path = Path(folder) / "cams.json", Path(folder) / "tables.json"
-            save_cameras(path, "D_s01", models)
+            save_cameras(path, "E_s01", models)
             table_path.write_text(tables, encoding="utf-8")
-            return load_sequence_rig(path, table_path, "D_s01", cams, SIZES)
+            return load_sequence_rig(path, table_path, "E_s01", cams, SIZES)
 
     def test_projections_are_exact_in_corrected_pixels(self):
         cams = scene()
