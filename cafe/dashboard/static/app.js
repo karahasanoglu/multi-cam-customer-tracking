@@ -301,8 +301,7 @@ function drawLive() {
   if (page !== "live" || !L.clip) return; const s = L.state, dash = "–";
   const occ = new Set((s?.tables || []).filter(t => t.full).map(t => t.id));
   if (s) showStatus();
-  $("lv-kpis").innerHTML = kpi("users", "People seen", s ? s.unique : dash) + kpi("table", "Occupied tables", s ? `${occ.size} / ${s.tables.length}` : dash, "", s && occ.size === s.tables.length ? "warn" : "") + kpi("seat", "Seated", s ? s.seated : dash) + kpi("users", "In queue", s ? s.queue : dash) + kpi("layers", "Groups", s ? s.tables.filter(t => t.count).length : dash)
-    + `<div class="card kpi" title="Frames per second analysed on each camera, and how far the picture runs behind the footage"><div><span>FPS (avg.)</span><strong>${s?.fps ?? dash}</strong></div><div style="border-left:1px solid var(--line);padding-left:16px"><span>Delay</span><strong>${s ? Math.round(s.lag) + " s" : dash}</strong></div></div>`;
+  $("lv-kpis").innerHTML = kpi("users", "People seen", s ? s.unique : dash) + kpi("table", "Occupied tables", s ? `${occ.size} / ${s.tables.length}` : dash, "", s && occ.size === s.tables.length ? "warn" : "") + kpi("seat", "Seated", s ? s.seated : dash) + kpi("users", "In queue", s ? s.queue : dash) + kpi("layers", "Groups", s ? s.tables.filter(t => t.count).length : dash) + kpi("live", "FPS (avg.)", s?.fps ?? dash);
   $("lv-clock").textContent = `${s ? fmt(s.t) : "--:--"} / ${fmt(L.clip.duration)}`;
   if (L.bitmap) $$("#lv-tiles canvas").forEach((c, i) => drawTile(c, L.bitmap, L.bitmap.width, L.bitmap.height, i, s.boxes, L.spots, occ));
   if (L.plan) { drawPlan($("lv-plan"), L.plan, occ); $("lv-legend").innerHTML = planLegend(occ.size, Object.keys(L.plan.tables).length); }

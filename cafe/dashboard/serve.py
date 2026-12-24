@@ -55,7 +55,7 @@ def settings():
         ["Models", [["Person pose", config.POSE_MODEL.stem], ["Appearance (Re-ID)", config.REID_MODEL.stem],
                     ["Group activity", config.GROUPNET_MODEL.stem], ["Input size", f"{config.IMGSZ} px"],
                     ["Pose confidence threshold", config.POSE_CONF]]],
-        ["Live analysis", [["Source frame rate", f"{config.FPS:.1f} FPS"], ["Broadcast delay", f"{config.LIVE_LAG_SEC:.0f} s"],
+        ["Live analysis", [["Source frame rate", f"{config.FPS:.1f} FPS"],
                            ["Decision window", f"{config.LIVE_WINDOW_SEC:.0f} s"],
                            ["Cameras processed together", "Yes" if config.BATCH_CAMERAS else "No"]]],
         ["Tracking", [["Frames an ID waits before it is shown", live_tracker.LOOK], ["Frames needed to accept a new ID", live_tracker.HOLD],
