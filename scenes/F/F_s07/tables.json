@@ -1,0 +1,39 @@
+{
+ "note": "Kamera başına masa numarası -> ortak masa numarası. Bölgeler scenes/activity/annotations.json'dan (cam05_s1, cam06_s4, cam07_s4, cam08_s0) dönüştürüldü; numaralar kameralar arasında zaten tutarlı (görsel kontrol: masa 7 yeşil INA grubu, masa 5, masa 2). Masa 8 kaldırıldı (kullanıcı kararı). Kalibrasyonla zemin konumları doğrulanmadı.",
+ "5": {
+  "1": 1,
+  "2": 2,
+  "3": 3,
+  "4": 4,
+  "5": 5,
+  "6": 6,
+  "7": 7
+ },
+ "6": {
+  "1": 1,
+  "2": 2,
+  "3": 3,
+  "4": 4,
+  "5": 5,
+  "6": 6,
+  "7": 7
+ },
+ "7": {
+  "1": 1,
+  "2": 2,
+  "3": 3,
+  "4": 4,
+  "5": 5,
+  "6": 6,
+  "7": 7
+ },
+ "8": {
+  "1": 1,
+  "2": 2,
+  "3": 3,
+  "4": 4,
+  "5": 5,
+  "6": 6,
+  "7": 7
+ }
+}

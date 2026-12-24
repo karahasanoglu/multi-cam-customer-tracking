@@ -1,17 +1,13 @@
 import json
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
-sys.path.insert(0, str(ROOT / "tests"))
-from camera_model import save_cameras
-from rig import rig_from_cameras
+from cafe.core.multicam.camera_model import load_sequence_rig, save_cameras, table_conflicts, table_plan_centres
 from test_bundle_calib import scene
+from test_world_tracking import CAMS
 
 SIZES = {c: [1920, 1080] for c in (13, 14, 15, 16)}
 
@@ -22,7 +18,7 @@ class RigTests(unittest.TestCase):
             path, table_path = Path(folder) / "cams.json", Path(folder) / "tables.json"
             save_cameras(path, "E_s01", models)
             table_path.write_text(tables, encoding="utf-8")
-            return rig_from_cameras(path, table_path, "E_s01", cams, SIZES)
+            return load_sequence_rig(path, table_path, "E_s01", cams, SIZES)
 
     def test_projections_are_exact_in_corrected_pixels(self):
         cams = scene()
@@ -38,6 +34,16 @@ class RigTests(unittest.TestCase):
         cams = scene()
         with self.assertRaises(ValueError):
             self.rig({c: cams[c] for c in (15, 16)}, [14, 15, 16])
+
+    def test_the_same_table_seen_by_two_cameras_lands_on_one_spot(self):
+        def polygon(cam, x, y):
+            corners = [(x - .4, y - .4, .75), (x + .4, y - .4, .75), (x + .4, y + .4, .75), (x - .4, y + .4, .75)]
+            return CAMS[cam].project(corners)
+        centres = {c: table_plan_centres({1: polygon(c, 0, 0), 2: polygon(c, 2, 0)}, CAMS[c]) for c in CAMS}
+        np.testing.assert_allclose(centres[1][1], centres[2][1], atol=.05)
+        self.assertEqual(table_conflicts(centres, {1: {1: 1, 2: 2}, 2: {1: 1, 2: 2}}), [])
+        swapped = table_conflicts(centres, {1: {1: 1, 2: 2}, 2: {1: 2, 2: 1}})
+        self.assertEqual({s for s, *_ in swapped}, {1, 2})
 
 
 if __name__ == "__main__":

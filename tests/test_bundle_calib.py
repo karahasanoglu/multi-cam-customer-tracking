@@ -1,15 +1,10 @@
-import sys
 import unittest
-from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
-from camera_model import Camera, rotation_from_directions
+from cafe.core.multicam.camera_model import Camera, rotation_from_directions
 
-sys.path.insert(0, str(ROOT / "tools"))
-import bundle_calib
+from cafe.tools.bundle_calib import tool as bundle_calib
 
 SIZE = (1920, 1080)
 F, K_LENS = 580.0, -0.38
@@ -127,10 +122,21 @@ class BundleTests(unittest.TestCase):
             aligned = a @ (u @ vt)
             self.assertLess(np.abs(aligned - b).max(), .05, f"cam{c}")
 
+    def test_solve_camera_subset_ignores_other_cameras_lines(self):
+        truth = {c: Camera(590.0, -0.36, cam.R, cam.C, SIZE) for c, cam in scene().items()}
+        data = synthetic_landmarks(truth, noise=0.0, seed=0)
+        lens_vp = {
+            "cameras": {str(c): {"R": cam.R.tolist()} for c, cam in truth.items()},
+            "sweep": [{"k": k, "f": {"15": 580.0}} for k in (-0.5, -0.38, -0.2)],
+        }
+        problem, x, _ = bundle_calib.solve(data, lens_vp, cams=(15, 16), reference=15, k_starts=(-0.38,), verbose=False)
+        self.assertEqual(problem.cams, [15, 16])
+        self.assertEqual(set(problem.cameras(x)), {15, 16})
+
 
 class ValidationTests(unittest.TestCase):
     def test_helpers_are_exact_on_true_cameras(self):
-        import validate_calib
+        from cafe.tools.validate_calib import tool as validate_calib
         cams = scene()
         head, foot = np.float64([[4.0, 3.0, 1.7]]), np.float64([[4.0, 3.0, 0]])
         for cam in cams.values():
@@ -139,6 +145,31 @@ class ValidationTests(unittest.TestCase):
         point = {"obs": {str(c): cam.project(np.float64([[3.5, 2.8, .74]]))[0].tolist() for c, cam in cams.items()}}
         errors = [e for e, _ in validate_calib.transfer_errors(cams, point, .74, SIZE)]
         self.assertLess(max(errors), 1e-6)
+
+    def test_v1_and_v8_respect_non_default_cams_and_missing_cam_subsample(self):
+        from cafe.tools.validate_calib import tool as validate_calib
+        cams = {c - 8: m for c, m in scene().items()}
+        data = synthetic_landmarks(cams, noise=0.0, seed=0)
+        lvp = {"cameras": {str(c): {"R": m.R.tolist()} for c, m in cams.items()},
+               "sweep": [{"k": k, "f": {"5": 580.0}} for k in (-0.5, -0.38, -0.2)]}
+        # Restrict points to a quick subset of 2 LOO points to keep test fast while exercising solve(cams=...).
+        sub_data = dict(data, points=data["points"][:8] + [p for p in data["points"][8:] if p["type"] != "F"])
+        r1 = validate_calib.v1(sub_data, lvp, cams, -0.38)
+        self.assertGreater(r1["inner"]["n"], 0)
+        self.assertEqual(r1["failed_runs"], 0)
+
+        cams_e = scene()
+        data_drop = synthetic_landmarks(cams_e, noise=0.0, seed=0)
+        for line in data_drop["lines"]:
+            line["obs"].pop("13", None)
+        for pt in data_drop["points"][:-1]:
+            pt["obs"].pop("13", None)
+        lvp_e = {"cameras": {str(c): {"R": m.R.tolist()} for c, m in cams_e.items()},
+                 "sweep": [{"k": k, "f": {"15": 580.0}} for k in (-0.5, -0.38, -0.2)]}
+        rng = type("R", (), {"random": lambda self, n: np.r_[np.zeros(n - 1), 0.99]})()
+        r8 = validate_calib.v8(data_drop, lvp_e, cams_e, -0.38, 1, rng)
+        self.assertEqual(r8["failed_runs"], 1)
+        self.assertFalse(r8["pass"])
 
 
 def cv2_rotation(rvec):

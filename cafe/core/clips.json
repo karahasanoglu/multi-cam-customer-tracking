@@ -1,0 +1,22 @@
+{
+ "note": "Dashboard'daki klipler. Kareleri cafe/dashboard/clips/<seq>/ altındadır. overrides: klibin kimlik ayarları (cafe/core/multicam/tracklet_ids.py sabitleri).",
+ "clips": [
+  {"seq": "A_s01", "cams": [1, 2, 3, 4]},
+  {"seq": "A_s02", "cams": [1, 2, 3, 4]},
+  {"seq": "A_s03", "cams": [1, 2, 3, 4]},
+  {"seq": "A_s04", "cams": [1, 2, 3, 4]},
+  {"seq": "B_s01", "cams": [9, 10, 11, 12]},
+  {"seq": "B_s06", "cams": [9, 10, 11, 12]},
+  {"seq": "C_s02", "cams": [17, 18, 19, 20], "overrides": {"BLIND_INFO": 0.1}},
+  {"seq": "C_s03", "cams": [17, 18, 19, 20], "overrides": {"BLIND_INFO": 0.1}},
+  {"seq": "C_s04", "cams": [17, 18, 19, 20], "overrides": {"BLIND_INFO": 0.1}},
+  {"seq": "C_s05", "cams": [17, 18, 19, 20], "overrides": {"BLIND_INFO": 0.1}},
+  {"seq": "E_s02", "cams": [13, 14, 15, 16]},
+  {"seq": "E_s03", "cams": [13, 14, 15, 16]},
+  {"seq": "E_s04", "cams": [13, 14, 15, 16]},
+  {"seq": "E_s05", "cams": [13, 14, 15, 16]},
+  {"seq": "E_s06", "cams": [13, 14, 15, 16]},
+  {"seq": "F_s06", "cams": [5, 6, 7, 8]},
+  {"seq": "F_s07", "cams": [5, 6, 7, 8]}
+ ]
+}

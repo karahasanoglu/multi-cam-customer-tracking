@@ -1,23 +1,31 @@
-# Model ağırlıkları (Drive'da; README'deki yerlere konur)
+# Model ağırlıkları (repoda değil; README'deki models/ tablosuna bakın)
 models/
 *.pt
+*.pth
 
 # Büyük veri: kareler ve videolar (Cafe_Dataset.zip'ten yeniden üretilir)
 data/cafe_rt/sequences/*/cam*/frames/
+cafe/dashboard/clips/*/cam*/
 *.mp4
+*.zip
 
-# Çıktılar ve kalibrasyon ara görüntüleri
+# Sonuçlar ve kalibrasyon ara görüntüleri
 outputs/
 
-# Türetilmiş eğitim verisi (posture_lstm/build_tracks.py ve reid/make_crops.py ile yeniden üretilir; etiket kırpıntıları yerelde)
-posture_lstm/data/
-posture_cls/*/crops/
-data/reid_crops/
-
-# Python ve araç dosyaları
+# Python, ortam ve araç dosyaları
 venv/
+.venv/
 __pycache__/
 *.pyc
 *.tmp
+.ipynb_checkpoints/
+.vscode/
+.idea/
 .superpowers/
 .claude/
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Aktivite verileri
+data/activity/

@@ -1,37 +1,24 @@
-# Çok Kameralı Kafe Müşteri Takibi
+# Kafe Müşteri Takibi: Çok Kameralı Takip ve Grup Aktivitesi
 
-Kafedeki sabit kameralardan kişileri tespit eder, her kamerada takip eder, oturup oturmadığını belirler ve
-kameralar arasında aynı kişiye aynı ortak kimliği (`G`) verir. Bu bilgilerden masa doluluğu, kişi başına oturma
-süresi ve sırada bekleme süresi çıkarılır. Veri: Cafe_Dataset'ten üretilen `cafe_rt` alt kümesi (`data/cafe_rt/`).
+Bir kafedeki dört sabit kameranın görüntüsünden:
+- kişileri tespit eder, izler ve bütün kameralarda aynı kişiye aynı numarayı verir;
+- masaların doluluğunu, oturma ve sırada bekleme sürelerini çıkarır;
+- masa gruplarının aktivitesini tahmin eder (Working / Eating / Fighting / Queueing / Other).
 
-## Akış
+Sonuçlar tarayıcıda, canlı bir dashboard'da gösterilir.
 
-Her kamerada, her karede:
+| Belge | İçerik |
+|---|---|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Sistem, servisler, pipeline, aktivite modeli ve bütün model sonuçları |
+| [docs/live.md](docs/live.md) | Canlı kimlik takibinin kuralları, denenenler, ölçümler |
+| [docs/multicam.md](docs/multicam.md) | Çevrimdışı ortak kimlik yöntemi |
+| [docs/activity_architecture.md](docs/activity_architecture.md) | GroupNet'in ayrıntılı mimarisi |
+| [TEST_RESULTS.md](TEST_RESULTS.md) | Birim, sistem ve stres testlerinin sonuçları |
+| [data/cafe_rt/README.md](data/cafe_rt/README.md) | Kesit klasörlerinin biçimi |
 
-1. **Poz tespiti** — `yolo26s_pose_ft.pt` (Café görüntülerinde ince ayarlı YOLO26s-pose): kutu ve 17 keypoint.
-2. **Görünüş vektörü** — OSNet x1_0 (`osnet_x1_0_cafe.pt`), 512 boyutlu birim vektör.
-3. **Yerel takip** — Deep OC-SORT (boxmot 26.0.0) ve `Relinker` (yeni izi yakında kaybolmuş izle görünüşe göre
-   bağlar). Ayarlar: `configs/deepocsort.yaml`.
-4. **Duruş** — izin son 15 karesi (3 sn) LSTM'e (57 özellik → LSTM 32 → 16 → 2 sınıf) verilir; histerezis ve kasa
-   önü kuralıyla yumuşatılır.
-5. **Bölgeler** — masa ataması, kasa / sıra bölgesi (`zones.json`).
+## 1. Kurulum
 
-Kameralar arası:
-
-6. **Ortak kimlik** (`src/world_tracking.py`) — kişiler zemin planında metre cinsinden izlenir. Bir gözlem, başka
-   kamerada görülen bir izle eklem noktalarının üçgenlemesi tutarlıysa (oturanlar için aynı masa) ya da tek kameradan
-   kestirilen konumu ve görünüşü uyuyorsa o ize bağlanır. Görüşlerinin çoğu tutarlı olan iki iz birleşir; bir yerel
-   ID başka birine geçtiğinde (sıçrama, kalkış, uzun süreli çelişki) bağ koparılır; sıradan çıkan kişilerin
-   kimlikleri sıraya girmeden önceki görünüşlerine göre düzeltilir.
-7. **İstatistik** (`src/table_stats.py`) — masa dolu / boş dönemleri, kişi başına oturuşlar, sırada bekleme.
-   Kişinin duruşu onu gören kameraların çoğunluğuyla belirlenir.
-
-Kamera modelleri (`configs/<mekân>/<seq>/cameras.json`) tek parametreli bölme lens modeli ve demet ayarlamasıyla kalibre
-edilmiştir (aşağıda "Kalibrasyon").
-
-## Kurulum
-
-Python 3.11 ve CUDA destekli bir GPU önerilir.
+Python 3.11, CUDA destekli bir GPU ve PATH'te `ffmpeg` gerekir.
 
 ```
 python -m venv venv
@@ -40,132 +27,260 @@ pip install -r requirements.txt
 pip install boxmot==26.0.0 --no-deps
 ```
 
-boxmot bağımlılıklarıyla kurulursa opencv sürümünü düşürür; bu yüzden `--no-deps` ile kurulur. Pipeline boxmot'un iç
-`_track_detections` fonksiyonunu kullandığı için sürüm sabittir.
+boxmot bağımlılıklarıyla kurulursa opencv sürümünü düşürür; bu yüzden `--no-deps` ile kurulur.
 
-**Modeller** repoda değildir (Drive'da). Şu yerlere konur:
+Model ağırlıkları repoda değildir (yaklaşık 68 MB). Paylaşılan Drive'dan indirilip `models/` altına konur:
 
-| Dosya | Yer |
+| Dosya | Ne için |
 |---|---|
-| `yolo26s_pose_ft.pt` | `models/` |
-| `osnet_x1_0_cafe.pt` | `models/` |
-| `best.pt` (duruş LSTM'i) | `posture_lstm/runs/lstm_32-16-2/` |
+| `pose_yolo26s.pt` | Kişi ve poz tespiti |
+| `reid_osnet_ibn_x1_0.pt` | Görünüş vektörü (ReID) |
+| `posture_lstm.pt` | Oturuyor / ayakta |
+| `activity_groupnet.pt` | Grup aktivitesi |
+| `live_tracker/{camera,person,merge}_{A,B,C,E,F,all}.joblib` | Canlı numara takibinin küçük karar modelleri: `camera` kutuyu kameradaki ize, `person` izi doğru kişiye bağlar, `merge` iki numaranın aynı kişi olup olmadığına karar verir. Harfli dosya, o mekân dışarıda bırakılarak eğitilmiştir; mekânın dosyası yoksa `all` kullanılır |
+| `best_table_seg.pt` | Masa segmentasyonu; çalışan sistem kullanmaz |
 
-**Kareler** repoda değildir; `Cafe_Dataset.zip`'ten üretilir:
+## 2. Çalıştırma
+
+Bütün komutlar repo kökünden verilir.
+
+### Dashboard ve canlı analiz
 
 ```
-python tools/rebuild_sequence.py --seq E_k01 --zip <Cafe_Dataset.zip yolu>
+python -m cafe.dashboard.serve
 ```
 
-## Kullanım
+Tarayıcıda `http://localhost:8800` açılır, **Live** sayfasında klip seçilip analiz başlatılır. Bu tek komut yeterlidir:
+analiz servisi (GPU'yu kullanan ayrı süreç) ilk analizde kendiliğinden başlar, dashboard kapanınca kapanır.
 
-Çok kameralı takip (2–4 kamera):
+- Başka port: `--port 8801`.
+- Biten ya da yarıda durdurulan oturum (en az 10 sn) `outputs/dashboard/sessions/` altına kaydedilir ve diğer sayfalarda
+  görünür. **Dashboard her açıldığında önceki oturumlar silinir.**
+
+### Çevrimdışı işler
 
 ```
-python src/run_multicam.py --seq E_k01 --cams 15 16
-python src/run_multicam.py --seq E_s01 --cams 13 14 15 16
+python -m cafe.offline.prepare --seqs A_s01 C_s03           # takip + kimlik + istatistik + aktivite + video
+python -m cafe.offline.run --seq C_s02 --cams 17 18 19 20   # yalnız çok kameralı takip
+python -m cafe.offline.activity --run outputs/multicam/<çıktı>
+python -m cafe.offline.table_stats --run outputs/multicam/<çıktı>
+python -m cafe.offline.single_camera --seq E_s01 --cam 13   # tek kamera
 ```
 
-Seçenekler: `--videos` (veri seti yerine kamera başına video), `--reid` (başka OSNet ağırlığı), `--tag` (çıktı adına
-ek), `--lag` (çıktı gecikmesi, kare). Çıktı `outputs/multicam/<seq>_camXX_.../`:
+`prepare` klip verilmezse listedeki bütün klipleri işler. Dashboard bu sonuçları göstermez, yalnız kendi canlı oturumlarını
+gösterir. Çıktılar `outputs/multicam/<klip>_camXX_..._<tag>/` altındadır:
 
 | Dosya | İçerik |
 |---|---|
-| `paired.mp4` / `grid.mp4` | Kameralar yan yana, ortak kimlikler ve masa durumu |
-| `tracks.csv` | `frame, time_sec, camera, local_id, global_id, local_table, shared_table, status, posture, zone, x1..y2` |
-| `run.json` | Ayarlar, bağ kopmaları, birleşmeler |
+| `grid.mp4`, `activity.mp4` | Dört kamera; numaralar, masalar ve aktivite |
+| `tracks.csv` | Kare, kamera, yerel / ortak numara, masa, duruş, bölge, kutu |
+| `activity.csv`, `activity_stats.json` | Kişi ve masa başına aktivite |
 | `stats/` | `masalar.csv`, `oturuslar.csv`, `donemler.csv`, `kuyruk.csv`, `ozet.md` |
+| `run.json`, `qa.json` | Ayarlar ve etiketsiz öz-tutarlılık ölçümleri |
+| `evidence.npz`, `keypoints.npz` | Kimlik adımının kanıtı ve iskeletler |
 
-Tek kamera:
-
-```
-python src/run_pose_tracking_lstm.py --seq E_s01 --cam 13
-python src/run_pose_tracking_lstm.py --video kayit.mp4 --zones kamera.json
-```
-
-Yeni bir video kesiti (aynı mekân, yalnız dönmüş kameralar): `python tools/run_clip.py --input <klasör> --name <ad>`.
-
-Tanıtım videosu (yüzler bulanık):
+## 3. Testler
 
 ```
-python tools/make_demo.py --run outputs/multicam/E_k01_cam15_cam16 --seq E_k01 --out demo.mp4
+python -m unittest discover -s tests      # birim testleri, ~10 sn, GPU ve klip gerekmez
+python -m tests.system.run                # sistem ve stres testleri, ~15 dk, GPU ve klipler gerekir
 ```
 
-Tek kamera takip değerlendirmesi (IDF1 / MOTA / IDSW, `gt_fixed.txt`): `python tools/eval_mot.py --dir <çıktı klasörü>`.
+Sistem testleri de dashboard gibi kayıtlı canlı oturumları siler. Bütün testlerin tek tek açıklaması ve ölçülen değerler:
+[TEST_RESULTS.md](TEST_RESULTS.md).
 
-## Bölgeler
+Son koşu: birim testlerinde 179/179, sistem ve stres testlerinde 20/20 başarılı.
 
-- `tools/zone_tool.py` — kamera başına masa, kasa, personel, sıra ve ayna çokgenleri (tarayıcıda, 127.0.0.1:8780).
-- `tools/table_tool.py` — masaları dört kamerada köşe köşe, aynı numarayla çizme; `tools/apply_table_corners.py`
-  köşe dosyasını `zones.json` ve `configs/<mekân>/<seq>/tables.json` dosyalarına yazar. `tools/seed_table_corners.py` başka
-  sekansın köşelerini taşıyarak başlangıç verir.
+**Birim testleri**
 
-## Kalibrasyon
+| Dosya | Neyi sınar | Test | Sonuç |
+|---|---|---|---|
+| `test_bundle_calib.py` | Kamera kalibrasyonu | 7 | ✅ hepsi başarılı |
+| `test_dashboard.py` | Dashboard ve oturum kaydı | 6 | ✅ hepsi başarılı |
+| `test_lens.py` | Lens bozulması düzeltmesi | 6 | ✅ hepsi başarılı |
+| `test_live_fixes.py` | Elle numara düzeltmeleri, personel ve sıra kuralları | 8 | ✅ hepsi başarılı |
+| `test_live_ids.py` | Pencereli kimlik | 1 | ✅ hepsi başarılı |
+| `test_live_tracker.py` | Canlı numara takibi | 49 | ✅ hepsi başarılı |
+| `test_multicam.py` | Kameraların eşzamanlanması | 3 | ✅ hepsi başarılı |
+| `test_offline_ids.py` | Çevrimdışı numara düzeltmeleri | 10 | ✅ hepsi başarılı |
+| `test_pair_llr.py` | "Aynı kişi mi?" kanıtının öğrenilmesi | 10 | ✅ hepsi başarılı |
+| `test_qa.py` | Etiketsiz kalite denetimi | 14 | ✅ hepsi başarılı |
+| `test_rig.py` | Dört kameranın birlikte yüklenmesi | 3 | ✅ hepsi başarılı |
+| `test_runtime.py` | Tek kamera akışı ve dosyalar | 13 | ✅ hepsi başarılı |
+| `test_table_stats.py` | Masa ve sıra istatistikleri | 6 | ✅ hepsi başarılı |
+| `test_tracklet_ids.py` | Çevrimdışı ortak kimlik | 25 | ✅ hepsi başarılı |
+| `test_world_tracking.py` | Zemin planında çevrimiçi takip | 18 | ✅ hepsi başarılı |
 
-1. `tools/calib_assist.py background` — insansız arka plan görüntüleri.
-2. `tools/calib_lines.py` — kaçış noktalarından lens katsayısı ve odak (`configs/<mekân>/<seq>/lens_vp.json`).
-3. `tools/landmark_tool.py` — dört kamerada adlandırılmış noktalar ve çizgiler (`configs/<mekân>/<seq>/landmarks.json`;
-   rehber: `docs/landmark_rehberi.md`).
-4. `tools/bundle_calib.py` — demet ayarlaması (`configs/<mekân>/<seq>/cameras.json`).
-5. `tools/validate_calib.py` — birini dışarıda bırakma, etiketli kişilerle zemin tutarlılığı, bootstrap.
-6. `tools/calib_assist.py seqreg` + `tools/transfer_seq.py` — kameraları yalnız dönmüş bir sekansa kalibrasyonu ve
-   bölgeleri taşır.
+**Sistem ve stres testleri**
 
-## Modellerin eğitimi
+| Test | Ne yapar | Sonuç |
+|---|---|---|
+| `api` | Olmayan klip, yanlış parametre, klasör dışına çıkma denemesi, bozuk ve çok uzun veri | ✅ başarılı |
+| `clips` | Her klip başlatılır, 25 kare işlenince bir sonrakine geçilir | ✅ başarılı |
+| `load` | Bir klip baştan sona işlenirken 30 istemci sürekli istek gönderir; ortasında duraklatılır | ✅ başarılı |
+| `crash` | Analiz servisi zorla öldürülür; sonra 10 kez hızla başlatılıp durdurulur | ✅ başarılı |
+| `long` | E_s05: 1318 kare, 4 kamera | ✅ başarılı |
+| `window` | Dashboard'un kullanmadığı ikinci yöntem ve kesin sonuç adımı | ✅ başarılı |
+| `offline` | Takipten sunum videosuna bütün adımlar | ✅ başarılı |
 
-Duruş LSTM'i (etiketler `posture_cls/` altındaki elle gözden geçirilmiş örneklerden ve Cafe_Dataset eylem
-sınıflarından):
+## 4. Klipler hangi klasöre konur?
 
-```
-python posture_lstm/build_tracks.py --split train --zip <Cafe_Dataset.zip yolu>
-python posture_lstm/build_tracks.py --split eval --zip <Cafe_Dataset.zip yolu>
-python posture_lstm/train.py
-python posture_lstm/evaluate.py
-```
-
-ReID (değerlendirme mekânları E ve F eğitime girmez):
-
-```
-python reid/make_crops.py --zip <Cafe_Dataset.zip yolu>
-python reid/train.py
-```
-
-## Testler
-
-```
-python -m unittest discover -s tests
-```
-
-## Dizin yapısı
+Dashboard'daki 17 klip `cafe/dashboard/clips/` altındadır. **Veri setinin tamamı gerekmez:** klip klasörleri paylaşılan
+Drive'dan indirilip buraya kopyalanır (toplam yaklaşık 16 GB; yalnız bir kısmı da indirilebilir, dashboard yalnız bulduğu
+klipleri gösterir).
 
 ```
-src/
-  run_multicam.py        çok kameralı takip
-  run_pose_tracking_lstm.py  tek kamera takip, kamera başına adım
-  world_tracking.py      kameralar arası ortak kimlik
-  table_stats.py         masa ve kuyruk istatistikleri
-  common.py              kaynak okuma, tespit, Deep OC-SORT, sahne (masa, personel)
-  reid.py                OSNet vektörleri ve Relinker
-  lstm_posture.py        iz bazlı duruş
-  rig.py, camera_model.py, lens.py   kamera modelleri
-  zones.py, draw.py, runtime_io.py, config.py
-configs/
-  deepocsort.yaml        tracker ve Relinker ayarları
-  <mekân>/<sekans>/      cameras.json (kamera modelleri), tables.json (ortak masa no), table_corners.json,
-                         transfer.json (referans sekansa göre dönme); kalibre edilen sekansta ayrıca
-                         landmarks.json, lens_vp.json, people_bridge.json
-tools/                   kalibrasyon, bölge çizme, sekans üretme, değerlendirme, tanıtım videosu
-posture_lstm/            duruş LSTM'i: model, veri üretimi, eğitim, değerlendirme
-posture_cls/             elle etiketlenmiş oturuyor / ayakta örnekleri (samples.csv)
-reid/                    ReID kırpıntı üretimi ve OSNet ince ayarı
-tests/                   birim testleri
-data/cafe_rt/            değerlendirme verisi (bkz. data/cafe_rt/README.md)
+cafe/dashboard/clips/
+  C_s02/                               klibin adı: <mekân harfi>_<ad>
+    clip_map.csv                       her karenin veri setindeki klibi ve karesi
+    cam17/frames/000001.jpg, 000002.jpg, ...
+    cam18/frames/...                   kare i bütün kameralarda aynı andır (5 FPS, 1920x1080)
+    cam19/frames/...
+    cam20/frames/...
+  C_s03/ ...
 ```
 
-## Bilinen sınırlamalar
+Drive'da her klip ayrı bir zip'tir. `C_s02.zip`, `cafe/dashboard/clips/` içine açılır (`cafe/dashboard/clips/C_s02/cam17/...`
+oluşmalıdır). `models` klasörü zip'lenmemiştir, olduğu gibi repo kök klasörüne kopyalanır.
 
-- Yerel takipçi, biri oturan birinin önünden geçerken ya da sırada insanlar birbirini kapatırken yerel ID'yi
-  değiştirebilir. Ortak kimlik bunların bir kısmını düzeltir (kalkış, sıçrama, sıra çıkışı), tamamını değil.
-- cam13 / cam14 kalibrasyonu cam15 / cam16'ya göre zayıftır; bu kamera çiftleri arasında eşleşme daha düşüktür.
-- Kameralar arası doğru kimlik etiketi olmadığından ortak kimlik doğruluğu yalnız yaklaşık ölçülebilir.
-- Masa doluluğu için GT yoktur.
+Kareler git'e girmez, `clip_map.csv` girer. Kopyaladıktan sonra dashboard yeniden başlatılır. **Bölgeler
+ve kalibrasyon kliplerin içinde değildir, ayrıca indirilmez:** repodadır.
+
+```
+scenes/C/
+  staff.json                           mekânın personel kaydı (varsa)
+  C_s02/
+    cameras.json                       dört kameranın kalibrasyonu
+    tables.json                        kamera başına masa numarası -> ortak masa numarası
+    cam17/zones.json ... cam20/zones.json    masa, kasa, sıra, personel ve ayna bölgeleri
+```
+
+Dashboard'da olmayan kesitler `data/cafe_rt/sequences/` altında, aynı biçimdedir.
+
+**Kareleri Drive yerine veri setinden üretmek:**
+
+```
+python -m cafe.tools.rebuild_sequence --seq C_s02 --zip <Cafe_Dataset.zip yolu>
+```
+
+**Veri setinden yeni klip eklemek:**
+
+1. Kareleri çıkar: `python -m cafe.tools.rebuild_sequence --seq C_s06 --zip <zip> --cams 17 18 19 20 --clips 201 212`
+   (kareler `data/cafe_rt/sequences/C_s06` altına yazılır; klasör `cafe/dashboard/clips/` altına da taşınabilir)
+2. Geometriyi hazırla: kameralar yerinden oynamadıysa aynı mekânın dosyaları kopyalanır, yalnız döndüyse
+   `cafe.tools.transfer_seq` ile taşınır. Hangi aralıkta oynamadıkları [aşağıdaki tabloda](#mekânlar-kameralar-ve-klip-aralıkları).
+3. Klibi [cafe/core/clips.json](cafe/core/clips.json) listesine ekle: `{"seq": "C_s06", "cams": [17, 18, 19, 20]}`.
+   Dashboard'da görünmesi için bu şarttır.
+
+**Kendi videolarını işlemek** (çevrimdışı; kalibre edilmiş bir mekân, kameraları en çok dönmüş):
+
+```
+<klasör>/cam13.mp4, cam14.mp4, cam15.mp4, cam16.mp4      (ya da cam13/video.mp4, ...)
+
+python -m cafe.tools.run_clip --input <klasör> --name <ad> --reference E_s01
+```
+
+`data/clips/<ad>/` klasörünü `cafe.tools.make_clips` üretir (zip'ten kamera başına mp4); canlı taraf orayı okumaz.
+
+## 5. Café veri seti
+
+Görüntüler **Café** veri setindendir: D. Kim, Y. Song, M. Cho, S. Kwak (POSTECH), *Towards More Practical Group Activity
+Detection: A New Benchmark and Model*, ECCV 2024 ([makale](https://arxiv.org/abs/2312.02878),
+[proje sayfası](https://dk-kim.github.io/CAFE)).
+
+- 6 farklı kafe, her birinde 4 sabit kamera (toplam 24); 1920×1080, yaklaşık 30 FPS.
+- 10.297 klip, klip başına yaklaşık 6 sn, toplam 4 saatten uzun; klip başına 3–14 kişi, 3,5 milyon kişi kutusu.
+- Altı grup aktivitesi (queueing, ordering, eating, working, fighting, taking selfie) ve gruba ait olmayan kişiler.
+- Makaledeki iki bölme: mekâna göre (eğitim A, B, C, D / doğrulama E / test F) ve kameraya göre.
+
+**Bizim kullanımımız farklıdır.** Makale 6 saniyelik klipleri tek tek, kamera kamera değerlendirir. Biz ardışık klipleri
+birleştirip 1–4 dakikalık kesitler kurar, dört kamerayı birlikte ve kişileri zaman boyunca izleriz. Görüntü 5 FPS'e
+indirilir. Klipler arka arkaya eklendiği için her klip geçişinde görüntü yaklaşık 1 sn geri sarar. Bu nedenle sonuçlarımız
+makaledeki tablolarla doğrudan karşılaştırılamaz.
+
+### Mekânlar, kameralar ve klip aralıkları
+
+Mekân harfleri makaledekilerle aynıdır. Makale kamera numarası vermez; hangi kameraların hangi mekân olduğu, zip'teki klip
+sayıları makalenin mekân başına klip sayılarıyla eşlenerek bulundu (altısı da tek bir mekânla eşleşiyor).
+
+| Mekân | Kameralar | Klip sayısı (4 kamera) | Klip numaraları | Makaledeki rolü (mekân bölmesi) |
+|---|---|---|---|---|
+| **A** | 1–4 | 1851 | 0–462 | eğitim |
+| **B** (dış mekân) | 9–12 | 1628 | 0–406 | eğitim |
+| **C** | 17–20 | 1616 | 0–403 | eğitim |
+| **D** | 21–24 | 1614 | 0–405 | eğitim |
+| **E** | 13–16 | 1423 | 0–355 | doğrulama |
+| **F** | 5–8 | 2165 | 0–541 | test |
+
+Kesitlerin hangi klipleri kapsadığı (kalın olanlar dashboard'da):
+
+| Mekân | Kesit: klip aralığı | Kalibrasyonun geçerli olduğu klipler |
+|---|---|---|
+| A | **A_s01**: 441–459, **A_s02**: 428–446, **A_s03**: 417–462, **A_s04**: 418–434 | 409–462 |
+| B | **B_s01**: 261–279, B_s02: 285–303, B_s03: 305–315, B_s05: 258–270, **B_s06**: 292–304 | yaklaşık 258–304 (B_s03 ayrıca düzeltildi) |
+| C | C_s01: 151–168, **C_s02**: 178–197, **C_s03**: 251–266, **C_s04**: 201–216, **C_s05**: 239–250 | ayrı ayrı 151–200, 201–250, 251–301 |
+| D | D_s01: 378–386 | kalibrasyon yok, kullanılmıyor |
+| E | E_s01: 23–31, **E_s02**: 324–332, **E_s03**: 130–138, **E_s04**: 151–171, **E_s05**: 315–355, **E_s06**: 77–93; yalnız kamera 15–16: E_k01: 55–76, E_k02: 160–181, E_k03: 208–229, E_k04: 260–281 | ayrı ayrı 0–49, 50–99, 100–149, 150–200, 304–355 |
+| F | F_s01: 23–31, F_s02: 183–191, F_s03: 526–534, F_s04: 280–298, F_s05: 300–318, **F_s06**: 377–387, **F_s07**: 300–312 | 280–384 (kamera 6, 390'da oynamış) |
+
+- "Geçerli" aralık, kameraların yerinden oynamadığı klipler demektir; aralık dışındaki klip için geometri yeniden hazırlanır.
+- Aktivite modeli (GroupNet) yalnız **F ve C** mekânlarının (kamera 5–8 ve 17–20) klipleriyle eğitildi ve test edildi.
+- Kameralar arası kimlik etiketi yalnız E_s01, E_s02 ve E_s03'te vardır.
+
+## 6. Dizin yapısı
+
+```
+cafe/
+  config.py      ayarlar ve bütün yollar
+  core/          ortak kod: her parça kullanır, kendisi hiçbirine bağlı değildir
+    tracking/      tek kamera: poz, ReID, Deep OC-SORT, duruş, bölgeler
+    multicam/      kalibrasyon, kameralar arası kimlik, canlı takip, masa ve sıra istatistikleri
+    activity/      GroupNet, özellikler, grup kararları, sunum videosu
+    results/       dashboard'un okuduğu dosyalar, kat planı
+    clips.json     dashboard'daki klipler
+  analysis/      SERVİS 1: canlı analiz (GPU)
+    duzeltmeler.json   elle numara düzeltmeleri
+  dashboard/     SERVİS 2: web sunucusu ve arayüz (static/)
+    clips/         dashboard kliplerinin kareleri (git dışı, Drive'dan)
+  offline/       çevrimdışı işler: prepare, run, activity, build, table_stats, single_camera
+  tools/         her araç kendi klasöründe: python -m cafe.tools.<araç>
+scenes/          mekân ve kesit geometrisi
+data/cafe_rt/    dashboard'da olmayan kesitler ve etiketler
+models/          ağırlıklar (git dışı)
+outputs/         sonuçlar (git dışı)
+docs/            ayrıntılı belgeler
+tests/           birim testleri; tests/system: sistem ve stres testleri
+```
+
+## 7. Araçlar
+
+Her araç `python -m cafe.tools.<araç> --help` ile seçeneklerini gösterir.
+
+| Araç | Ne yapar |
+|---|---|
+| `rebuild_sequence` | Bir kesitin karelerini zip'ten çıkarır, yeni kesit ekler |
+| `make_clips` | Zip'ten rastgele, senkron mp4 kesitleri |
+| `run_clip` | Yeni videoları tek komutla işler (geometri taşıma + takip) |
+| `calib_assist` | İnsansız arka plan, nokta adayları, kesitler arası eşleme |
+| `calib_lines` | Kaçış noktalarından lens katsayısı ve odak |
+| `landmark_tool` | Dört kamerada ortak noktaları işaretleme (tarayıcı) |
+| `bundle_calib` | Dört kameranın birlikte kalibrasyonu (`cameras.json`) |
+| `validate_calib` | Kalibrasyonun ölçümsüz doğrulaması |
+| `calib_check` | Eklem noktalarıyla etiketsiz denetim (medyan < 8 px, p90 < 18 px) |
+| `refine_rotation` | Kamera dönmesi inceltmesi (`cameras_rot.json`) |
+| `transfer_seq` | Kalibrasyonu ve bölgeleri, kameraları dönmüş kesite taşır |
+| `zone_tool` | Masa, kasa, sıra, personel ve ayna bölgeleri (tarayıcı) |
+| `table_tool`, `seed_table_corners`, `apply_table_corners` | Masa köşelerini çizme, taşıma, dosyalara yazma |
+| `match_tables` | Kameraların masa numaralarını eşler (`tables.json`) |
+| `staff_tool` | Personel kaydı (`staff.json`) |
+| `replay_ids` | Pencereli kimliğin kayıtlı veriyle yeniden oynatılması |
+
+Yeni bir mekân için sıra: `calib_assist background` → `calib_lines` → `landmark_tool` → `bundle_calib` → `validate_calib` →
+`zone_tool` / `table_tool` → `match_tables --geometry` → `staff_tool`; ilk takipten sonra `calib_check`.
+
+## 8. Bilinen sınırlar
+
+- Kalabalıkta ya da biri öbürünün önünden geçerken numara kısa süre yanlış kişiye geçebilir.
+- Masa doluluğu için etiket yoktur, doğruluğu ölçülmemiştir.
+- Canlı takibin ayarları ölçüldüğü 12 kesitte seçildi; bağımsız test kesiti yoktur.
+- Café'de aynı oyuncular bütün mekânlarda yer alır; bu yüzden çok kameralı takip yalnız MSMT17 ile eğitilmiş ReID kullanır.

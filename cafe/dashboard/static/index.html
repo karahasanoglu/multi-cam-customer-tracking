@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CafeVision</title>
+<script>document.documentElement.dataset.theme = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");</script>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+<nav>
+  <div class="logo"><i data-i="cup"></i><div>CafeVision<small>Cafe computer vision</small></div></div>
+  <a href="#live"><i data-i="live"></i><span>Live</span><b class="navdot" id="navdot"></b></a>
+  <a href="#overview"><i data-i="home"></i><span>Overview</span></a>
+  <a href="#recordings"><i data-i="play"></i><span>Recording Analysis</span></a>
+  <a href="#people"><i data-i="users"></i><span>Person Tracking</span></a>
+  <a href="#analytics"><i data-i="bars"></i><span>Analytics</span></a>
+  <hr>
+  <a href="#settings"><i data-i="gear"></i><span>Settings</span></a>
+</nav>
+<main>
+  <header>
+    <div><h1 id="title"></h1><p class="sub" id="subtitle"></p></div>
+    <div class="right">
+      <span class="status" id="status" role="status"></span>
+      <div class="pop-wrap"><button class="icon" id="bell" aria-label="Table notifications" title="Table notifications"><i data-i="bell"></i><b class="dot" id="belldot" hidden></b></button>
+        <div class="pop" id="bellpop" hidden></div></div>
+      <button class="icon" id="theme" aria-label="Switch between light and dark mode"></button>
+    </div>
+  </header>
+
+  <div class="toolbar" id="tb-live">
+    <label>Venue <select id="lv-venue"></select></label>
+    <label>Clip <select id="lv-clip"></select></label>
+    <span class="grow"></span>
+    <button class="btn" id="lv-pause" hidden></button>
+    <button class="btn danger" id="lv-stop" hidden><i data-i="stop"></i>Stop Analysis</button>
+    <button class="btn primary" id="lv-start"><i data-i="tri"></i>Start Live Analysis</button>
+  </div>
+  <div class="toolbar" id="tb-result" hidden>
+    <label>Venue <select id="rs-venue"></select></label>
+    <label>Session <select id="rs-session" class="wide"></select></label>
+    <span class="grow"></span>
+    <button class="btn" id="rs-again"><i data-i="redo"></i>Run Again</button>
+  </div>
+
+  <section id="p-live">
+    <div class="kpis" id="lv-kpis"></div>
+    <div class="banner" id="lv-banner" hidden></div>
+    <div class="cols live">
+      <div class="stage" id="stage">
+        <div class="tiles" id="lv-tiles"></div>
+        <div class="card bar">
+          <button class="round" id="lv-play" aria-label="Start, pause or continue"></button>
+          <span class="clock" id="lv-clock">--:-- / --:--</span>
+          <span class="muted" id="lv-text"></span>
+          <span class="grow"></span>
+          <div class="seg" id="lv-cams"></div>
+          <button class="icon" id="lv-full" aria-label="Full screen" title="Full screen (F)"><i data-i="full"></i></button>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="card"><div class="tabs" id="lv-tabs"><button data-t="plan">Floor Plan</button><button data-t="people">People (<span id="lv-np">0</span>)</button></div>
+          <div data-v="plan"><div class="plan" id="lv-plan"></div><div class="legend" id="lv-legend"></div></div>
+          <div data-v="people" class="scroll" id="lv-people"></div></div>
+        <div class="card"><h3>Table Status</h3><table id="lv-tables"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="p-empty"><div class="card empty">
+    <svg viewBox="0 0 340 220" width="300" aria-hidden="true"><path d="M40 120C20 50 90 10 160 20s110 10 140 50 10 110-60 125S60 200 40 120z" fill="var(--soft)"/><rect x="70" y="45" width="200" height="135" rx="10" fill="var(--panel)" stroke="var(--g3)" stroke-width="2.5"/><path d="M70 55a10 10 0 0 1 10-10h180a10 10 0 0 1 10 10v16H70z" fill="var(--g2)" opacity=".5"/><circle cx="84" cy="58" r="3.5" fill="var(--accent)"/><circle cx="97" cy="58" r="3.5" fill="var(--accent)"/><circle cx="110" cy="58" r="3.5" fill="var(--accent)"/><g fill="var(--g3)"><rect x="104" y="140" width="20" height="24" rx="3"/><rect x="138" y="126" width="20" height="38" rx="3"/><rect x="172" y="108" width="20" height="56" rx="3"/><rect x="206" y="90" width="20" height="74" rx="3" fill="var(--g4)"/></g><circle cx="256" cy="156" r="22" fill="var(--panel)" stroke="var(--accent)" stroke-width="5"/><path d="M272 173l18 18" stroke="var(--accent)" stroke-width="7" stroke-linecap="round"/></svg>
+    <h2>No analysis results yet</h2><p>To see statistics and person tracking results, start a live analysis session first.</p>
+    <button class="btn primary big" id="go-live"><i data-i="tri"></i>Go to Live</button></div></section>
+
+  <section id="p-overview">
+    <div class="kpis" id="ov-kpis"></div>
+    <div class="cols half"><div class="card"><h3>Table Occupancy Over Time</h3><div class="chart" id="ov-occ"></div></div>
+      <div class="card"><h3>People Flow<span class="legend end"><span><i style="background:var(--g4)"></i>Arrived</span><span><i style="background:var(--g2)"></i>Left</span></span></h3><div class="chart" id="ov-flow"></div></div></div>
+    <div class="cols third"><div class="card"><h3><i data-i="cam"></i>Camera Summary</h3><div id="ov-cams"></div></div>
+      <div class="card"><h3><i data-i="layers"></i>Analysis Sessions<button class="btn small end" id="ov-all"></button></h3><div class="xscroll"><table class="click" id="ov-sessions"></table></div></div></div>
+  </section>
+
+  <section id="p-recordings">
+    <div class="split"><div class="tabs" id="rc-tabs"><button data-t="views">Camera Views</button><button data-t="summary">Session Summary</button><button data-t="events">Detections</button></div>
+      <div class="seg" id="rc-mode"><button data-m="raw"><i data-i="cam"></i>Original Footage</button><button data-m="ai"><i data-i="spark"></i>AI Analysis</button></div></div>
+    <video id="video" preload="auto" playsinline muted hidden></video>
+    <div data-v="views" class="cols half rec" id="rc-views"></div>
+    <div data-v="summary"><div class="cols half"><div class="card"><h3>Floor Plan at <span id="rc-now">00:00</span></h3><div class="plan" id="rc-plan"></div><div class="player inline" id="rc-bar"></div><div class="legend" id="rc-legend"></div></div>
+      <div class="stack"><div class="card"><h3>Tables</h3><div class="xscroll"><table id="rc-tables"></table></div></div><div class="card"><h3>Cameras</h3><table id="rc-cams"></table></div></div></div></div>
+    <div data-v="events"><div class="card"><h3>Detections<select id="rc-filter" class="end" aria-label="Detection type"></select></h3><div class="scroll tall"><table class="click" id="rc-events"></table></div></div></div>
+  </section>
+
+  <section id="p-people">
+    <div class="kpis" id="pp-kpis"></div>
+    <div class="cols people"><div class="card"><div class="split"><label class="search"><i data-i="search"></i><input id="pp-search" placeholder="Search person (Global ID)…" aria-label="Search person"></label>
+        <select id="pp-filter" aria-label="Filter people"><option value="guests">Customers</option><option value="staff">Staff</option><option value="multi">Seen by 2+ cameras</option><option value="all">Everyone</option></select></div>
+        <div class="xscroll"><table class="click" id="pp-table"></table></div><div class="pager" id="pp-pager"></div></div>
+      <div class="card" id="pp-detail"></div></div>
+  </section>
+
+  <section id="p-analytics">
+    <div class="kpis" id="an-kpis"></div>
+    <div class="cols half"><div class="card"><h3>Table Occupancy<span class="muted end" id="an-nt"></span></h3><div class="cols planrow"><div class="plan" id="an-plan"></div><table id="an-tables"></table></div></div>
+      <div class="card"><h3>Queue Durations</h3><div class="cols queuerow"><div><p class="cap">People in the queue over time</p><div class="chart" id="an-queue"></div></div><div><p class="cap">How long people waited</p><table id="an-dist"></table></div></div></div></div>
+    <div class="cols half"><div class="card"><h3>Group Activities</h3><div class="cols grouprow"><div class="donut" id="an-donut"></div><table id="an-sizes"></table></div>
+        <p class="cap" style="margin-top:18px">What each table was doing</p><div class="chart" id="an-act"></div><div class="legend" id="an-legend"></div></div>
+      <div class="card"><h3><i data-i="star"></i>Key Findings</h3><div class="finds" id="an-finds"></div></div></div>
+  </section>
+
+  <section id="p-settings">
+    <div class="card" style="margin-bottom:14px"><div class="split" style="margin:0"><h3 style="margin:0">Appearance</h3><div class="seg" id="st-theme"><button data-m="light"><i data-i="sun"></i>Light</button><button data-m="dark"><i data-i="moon"></i>Dark</button></div></div></div>
+    <div class="cols half" id="st-params"></div>
+  </section>
+</main>
+</div>
+
+<div class="modal" id="modal" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="md-title">
+  <div class="mdicon"><i data-i="cam"></i></div><h2 id="md-title"></h2><p id="md-text"></p>
+  <div class="mdrow"><div class="mdcams" id="md-cams"></div><ol class="steps" id="md-steps"><li>Start request received</li><li>Loading models and camera frames…</li><li>Preparing the first results…</li></ol></div>
+  <div class="mdbar"><div><i id="md-bar"></i></div><b id="md-pct"></b></div>
+  <button class="btn" id="md-cancel">Cancel</button></div></div>
+<div class="tip" id="tip"></div><div class="toasts" id="toasts"></div>
+<script src="app.js"></script>
+</body>
+</html>
