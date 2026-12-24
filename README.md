@@ -278,9 +278,4 @@ Her araç `python -m cafe.tools.<araç> --help` ile seçeneklerini gösterir.
 Yeni bir mekân için sıra: `calib_assist background` → `calib_lines` → `landmark_tool` → `bundle_calib` → `validate_calib` →
 `zone_tool` / `table_tool` → `match_tables --geometry` → `staff_tool`; ilk takipten sonra `calib_check`.
 
-## 8. Bilinen sınırlar
 
-- Kalabalıkta ya da biri öbürünün önünden geçerken numara kısa süre yanlış kişiye geçebilir.
-- Masa doluluğu için etiket yoktur, doğruluğu ölçülmemiştir.
-- Canlı takibin ayarları ölçüldüğü 12 kesitte seçildi; bağımsız test kesiti yoktur.
-- Café'de aynı oyuncular bütün mekânlarda yer alır; bu yüzden çok kameralı takip yalnız MSMT17 ile eğitilmiş ReID kullanır.
