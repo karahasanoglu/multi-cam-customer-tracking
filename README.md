@@ -105,7 +105,7 @@ measured values are described in [TEST_RESULTS.md](TEST_RESULTS.md).
 | `test_bundle_calib.py` | Camera calibration | 7 | ✅ all passed |
 | `test_dashboard.py` | Dashboard and session recording | 6 | ✅ all passed |
 | `test_lens.py` | Lens distortion correction | 6 | ✅ all passed |
-| `test_live_fixes.py` | Manual number corrections, staff and queue rules | 8 | ✅ all passed |
+| `test_live_fixes.py` | Live display, staff and queue rules | 8 | ✅ all passed |
 | `test_live_ids.py` | Windowed identity | 1 | ✅ all passed |
 | `test_live_tracker.py` | Live number tracking | 49 | ✅ all passed |
 | `test_multicam.py` | Camera synchronisation | 3 | ✅ all passed |
