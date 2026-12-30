@@ -104,12 +104,12 @@ measured values are described in [TEST_RESULTS.md](TEST_RESULTS.md).
 |---|---|---|---|
 | `test_bundle_calib.py` | Camera calibration | 7 | ✅ all passed |
 | `test_dashboard.py` | Dashboard and session recording | 6 | ✅ all passed |
-| `test_lens.py` | Lens distortion correction | 6 | ✅ all passed |
+| `test_lens.py` | Lens distortion model | 6 | ✅ all passed |
 | `test_live_fixes.py` | Live display, staff and queue rules | 8 | ✅ all passed |
 | `test_live_ids.py` | Windowed identity | 1 | ✅ all passed |
 | `test_live_tracker.py` | Live number tracking | 49 | ✅ all passed |
 | `test_multicam.py` | Camera synchronisation | 3 | ✅ all passed |
-| `test_offline_ids.py` | Offline number corrections | 10 | ✅ all passed |
+| `test_offline_ids.py` | Offline number merging and relabelling | 10 | ✅ all passed |
 | `test_pair_llr.py` | Learning the "same person?" evidence | 10 | ✅ all passed |
 | `test_qa.py` | Label-free quality checks | 14 | ✅ all passed |
 | `test_rig.py` | Loading the four cameras together | 3 | ✅ all passed |
@@ -228,7 +228,7 @@ Clips covered by each sequence (bold ones are on the dashboard):
 | Venue | Sequence: clip range | Clips for which the calibration is valid |
 |---|---|---|
 | A | **A_s01**: 441–459, **A_s02**: 428–446, **A_s03**: 417–462, **A_s04**: 418–434 | 409–462 |
-| B | **B_s01**: 261–279, B_s02: 285–303, B_s03: 305–315, B_s05: 258–270, **B_s06**: 292–304 | about 258–304 (B_s03 was corrected separately) |
+| B | **B_s01**: 261–279, B_s02: 285–303, B_s03: 305–315, B_s05: 258–270, **B_s06**: 292–304 | about 258–304 (B_s03 was calibrated separately) |
 | C | C_s01: 151–168, **C_s02**: 178–197, **C_s03**: 251–266, **C_s04**: 201–216, **C_s05**: 239–250 | separately 151–200, 201–250, 251–301 |
 | D | D_s01: 378–386 | no calibration, not used |
 | E | E_s01: 23–31, **E_s02**: 324–332, **E_s03**: 130–138, **E_s04**: 151–171, **E_s05**: 315–355, **E_s06**: 77–93; cameras 15–16 only: E_k01: 55–76, E_k02: 160–181, E_k03: 208–229, E_k04: 260–281 | separately 0–49, 50–99, 100–149, 150–200, 304–355 |
