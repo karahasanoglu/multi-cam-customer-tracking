@@ -9,8 +9,8 @@ The results are shown in the browser, on a live dashboard.
 
 | Document | Contents |
 |---|---|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | System, services, pipeline, activity model and all model results (in Turkish) |
-| [TEST_RESULTS.md](TEST_RESULTS.md) | Results of the unit, system and stress tests (in Turkish) |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | System, services, pipeline, activity model and all model results |
+| [TEST_RESULTS.md](TEST_RESULTS.md) | Results of the unit, system and stress tests |
 | `data/cafe_rt/README.md` (`tools` branch) | Format of the sequence folders |
 
 | Branch | Contents |

@@ -1,163 +1,167 @@
-# Mimari
+# Architecture
 
-Nasıl çalıştırılacağı ve kliplerin yeri için [README.md](README.md).
+For how to run the system and where the clips go, see [README.md](README.md).
 
-## 1. Genel yapı: iki servis, bir ortak çekirdek
+## 1. Overview: two services, one shared core
 
 ```mermaid
 flowchart LR
-    U["Tarayıcı"] <-->|"HTTP :8800"| D["Dashboard servisi<br/>cafe.dashboard.serve"]
-    D <-->|"yerel bağlantı<br/>start / stop / pause / info / next"| A["Analiz servisi (GPU)<br/>cafe.analysis.service"]
-    A <-->|"süreç kuyrukları"| I["Kimlik süreci (CPU)<br/>cafe.analysis.live_direct"]
-    F["dashboard/clips ve scenes/<br/>kareler, kalibrasyon, bölgeler"] --> A
-    A -->|"biten oturum"| O["outputs/dashboard/sessions"]
+    U["Browser"] <-->|"HTTP :8800"| D["Dashboard service<br/>cafe.dashboard.serve"]
+    D <-->|"local connection<br/>start / stop / pause / info / next"| A["Analysis service (GPU)<br/>cafe.analysis.service"]
+    A <-->|"process queues"| I["Identity process (CPU)<br/>cafe.analysis.live_direct"]
+    F["dashboard/clips and scenes/<br/>frames, calibration, zones"] --> A
+    A -->|"finished session"| O["outputs/dashboard/sessions"]
     O --> D
-    X["cafe.offline<br/>çevrimdışı işler"] --> M["outputs/multicam"]
+    X["cafe.offline<br/>offline jobs"] --> M["outputs/multicam"]
     F --> X
 ```
 
-| Parça | Görevi |
+| Part | Role |
 |---|---|
-| `cafe/analysis` | Klibin dört kamerasını işler, kararları verir, oturumu kaydeder. GPU'yu yalnız bu süreç kullanır |
-| `cafe/dashboard` | Arayüzü ve kayıtlı oturumları sunar, canlı istekleri analize iletir. Torch yüklemez |
-| `cafe/offline` | Aynı çekirdekle, kesidin tamamını görerek sonuç videoları üretir. Canlı sistemden önce kurulmuştur; dashboard ona bağlı değildir, ileride kaldırılabilir |
-| `cafe/tools` (yalnız `tools` dalında) | Kalibrasyon, bölge çizimi, klip hazırlama |
-| `cafe/core` | Hepsinin kullandığı takip, kimlik, istatistik ve aktivite kodu |
+| `cafe/analysis` | Processes the four cameras of the clip, makes the decisions and saves the session. The only process that uses the GPU |
+| `cafe/dashboard` | Serves the interface and the saved sessions, forwards live requests to the analysis. Does not load Torch |
+| `cafe/offline` | Produces result videos with the same core, seeing the whole sequence. Built before the live system; the dashboard does not depend on it and it may be removed later |
+| `cafe/tools` (`tools` branch only) | Calibration, zone drawing, clip preparation |
+| `cafe/core` | Tracking, identity, statistics and activity code used by all of them |
 
-**Bağımlılık kuralı:** `core` diğerlerinin hiçbirini import etmez; `analysis`, `dashboard` ve `offline` yalnız `core`'u
-kullanır. Tek istisna `tools/run_clip`'tir: hazırladığı klibi çevrimdışı takibe verir. Dashboard analizi import etmez,
-yalnız mesaj gönderir.
+**Dependency rule:** `core` imports none of the others; `analysis`, `dashboard` and `offline` use only `core`. The only
+exception is `tools/run_clip`: it hands the clip it prepares to the offline tracking. The dashboard does not import the
+analysis, it only sends messages.
 
-**Servislerin yaşamı:** dashboard, analiz servisini ilk "start" isteğinde başlatır. Servis yalnız bu bilgisayardan,
-her açılışta yeniden üretilen bir anahtarla erişilir. Dashboard kapanınca servis de kapanır. Servis çökerse arayüz ayakta
-kalır, hatayı gösterir; sonraki "start" servisi yeniden açar.
+**Lifetime of the services:** the dashboard starts the analysis service on the first "start" request. The service can be
+reached only from this computer, with a key generated anew at every launch. When the dashboard closes, so does the service. If
+the service crashes, the interface stays up and shows the error; the next "start" launches the service again.
 
-## 2. Canlı pipeline
+## 2. Live pipeline
 
 ```mermaid
 flowchart TD
-    K["4 kamera, 5 FPS<br/>senkron kareler"] --> P["Poz tespiti<br/>YOLO26s-pose"]
-    P --> R["Görünüş vektörü<br/>OSNet-IBN, 512"]
-    R --> T["Kamera başına takip<br/>Deep OC-SORT + Relinker"]
+    K["4 cameras, 5 FPS<br/>synchronised frames"] --> P["Pose detection<br/>YOLO26s-pose"]
+    P --> R["Appearance vector<br/>OSNet-IBN, 512"]
+    R --> T["Tracking per camera<br/>Deep OC-SORT + Relinker"]
     P --> T
-    T --> L["Duruş<br/>LSTM: oturuyor / ayakta"]
-    L --> Z["Bölgeler<br/>masa, sıra, kasa, personel"]
-    Z --> G["Kalibrasyonla zemin planı<br/>kameralar arası 3B kanıt"]
-    G --> N["Kimlik süreci<br/>live_tracker: ortak numara"]
-    N --> S["Masa ve sıra kararları<br/>son 30 sn"]
-    N --> E["Grup aktivitesi<br/>GAD"]
+    T --> L["Posture<br/>LSTM: sitting / standing"]
+    L --> Z["Zones<br/>table, queue, counter, staff"]
+    Z --> G["Floor plane from calibration<br/>3D evidence across cameras"]
+    G --> N["Identity process<br/>live_tracker: shared number"]
+    N --> S["Table and queue decisions<br/>last 30 s"]
+    N --> E["Group activity<br/>GAD"]
     S --> E
-    S --> Y["Yayın, 10 sn gecikmeli<br/>görüntü + kutular + durum"]
+    S --> Y["Broadcast, 10 s delay<br/>image + boxes + state"]
     E --> Y
     N --> Y
     Y --> W["Dashboard"]
-    Y --> C["Oturum kaydı"]
+    Y --> C["Session recording"]
 ```
 
-| Adım | Kod | Açıklama |
+| Step | Code | Description |
 |---|---|---|
-| Orkestrasyon | `analysis/session.py` | İş parçacıkları; poz ve ReID önden okunur, takiple üst üste çalışır |
-| Takip | `analysis/tracking.py`, `core/tracking/` | Kamera başına yerel iz, duruş, masa ataması |
-| Numara | `analysis/id_link.py`, `analysis/live_direct.py`, `core/multicam/live_tracker.py` | Ayrı süreçte, kare kare ortak numara |
-| Kararlar | `analysis/decisions.py` | Her 10 karede bir, son 30 sn üzerinde masa / sıra ve aktivite |
-| Yayın | `analysis/composer.py`, `analysis/broadcast.py` | Karenin görüntüsü ve durumu, kaynak hızında |
-| Kayıt | `analysis/recording.py`, `core/results/build.py` | Biten oturumun dashboard dosyaları |
+| Orchestration | `analysis/session.py` | Threads; pose and ReID are read ahead and overlap with tracking |
+| Tracking | `analysis/tracking.py`, `core/tracking/` | Local track, posture and table assignment per camera |
+| Number | `analysis/id_link.py`, `analysis/live_direct.py`, `core/multicam/live_tracker.py` | Shared number frame by frame, in a separate process |
+| Decisions | `analysis/decisions.py` | Table / queue and activity over the last 30 s, every 10 frames |
+| Broadcast | `analysis/composer.py`, `analysis/broadcast.py` | Image and state of the frame, at source speed |
+| Recording | `analysis/recording.py`, `core/results/build.py` | Dashboard files of the finished session |
 
-**Neden 10 sn gecikme:** numara ve masa kararları karenin 10 sn sonrasını da görerek kesinleşir. Kısa süreli karışmalar
-ekrana çıkmadan düzelir.
+**Why a 10 s delay:** number and table decisions become final after also seeing the 10 s that follow the frame. Short mix-ups
+are resolved before they reach the screen.
 
-### Kameralar arası kimlik
+### Identity across cameras
 
-Kameralar ortak bir zemin planına kalibre edilmiştir. İki kameradaki kutunun aynı kişi olup olmadığına iki kanıt karar verir:
-- **Geometri:** eklem noktaları iki kameradan üçgenlendiğinde tutarlı mı?
-- **Görünüş:** ReID vektörleri benziyor mu?
+The cameras are calibrated to a common floor plane. Two kinds of evidence decide whether boxes in two cameras are the same
+person:
+- **Geometry:** are the body keypoints consistent when triangulated from the two cameras?
+- **Appearance:** are the ReID vectors similar?
 
-| Yöntem | Ne zaman | Nasıl |
+| Method | When | How |
 |---|---|---|
-| `live_tracker.py` (`direct`) | Dashboard | Kare kare; numarayı yayın gecikmesi içinde kesinleştirir |
-| `windowed_ids.py` (`window`) | Yalnız API seçeneği | 10 sn'de bir, son 90 sn'yi yeniden kümeler |
-| `tracklet_ids.py` | Çevrimdışı | Kesit bitince bütün yerel izleri birlikte kümeler (GAEC). Ağırlıklar her kesitin kendi verisinden, etiketsiz öğrenilir |
+| `live_tracker.py` (`direct`) | Dashboard | Frame by frame; makes the number final within the broadcast delay |
+| `windowed_ids.py` (`window`) | API option only | Re-clusters the last 90 s every 10 s |
+| `tracklet_ids.py` | Offline | Clusters all local tracks together once the sequence ends (GAEC). The weights are learned from each sequence's own data, without labels |
 
-Personel, mekânın görünüş kaydından (`staff.json`) ya da kasa arkasında geçirdiği süreden bulunur; müşteri sayılmaz.
+Staff are found from the venue's appearance registry (`staff.json`) or from the time spent behind the counter; they are not
+counted as customers.
 
-### Masa ve sıra kuralları
+### Table and queue rules
 
-- **Masa:** oturan kişi, onu gören kameraların oyuyla bir masaya atanır; en kısa oturuş 5 sn. Son kişi kalkınca masa kısa bir
-  bekleme süresinden sonra boş sayılır (`TABLE_EMPTY_SEC`).
-- **Sıra:** masada olmayan ve sıra bölgesinde en az 9 sn kalan kişi bekliyor sayılır.
+- **Table:** a seated person is assigned to a table by the vote of the cameras that see them; the shortest sitting is 5 s.
+  After the last person leaves, the table counts as empty only after a short wait (`TABLE_EMPTY_SEC`).
+- **Queue:** a person who is not at a table and stays in the queue zone for at least 9 s counts as waiting.
 
-## 3. Çevrimdışı pipeline
+## 3. Offline pipeline
 
 ```mermaid
 flowchart LR
-    A["İlk geçiş<br/>poz, ReID, yerel takip,<br/>3B kanıt"] --> B["Ortak kimlik<br/>tracklet_ids: bütün kesit"]
-    B --> C["Personel<br/>birleştirme"]
-    C --> D["Masa ve sıra<br/>istatistikleri"]
-    D --> E["Grup aktivitesi<br/>GAD"]
-    E --> F["tracks.csv, stats/,<br/>activity.csv, videolar"]
+    A["First pass<br/>pose, ReID, local tracking,<br/>3D evidence"] --> B["Shared identity<br/>tracklet_ids: whole sequence"]
+    B --> C["Staff<br/>merging"]
+    C --> D["Table and queue<br/>statistics"]
+    D --> E["Group activity<br/>GAD"]
+    E --> F["tracks.csv, stats/,<br/>activity.csv, videos"]
 ```
 
-Canlıyla aynı modelleri kullanır. Fark, kimliğin klibin sonunu da bilerek verilmesidir.
+It uses the same models as the live side. The difference is that identities are assigned with knowledge of the end of the clip.
 
-## 4. Grup aktivitesi
+## 4. Group activity
 
-İki parçadan oluşur: **kurallar** grupları kurar, **GAD** (Group Activity Detection, kendi modelimiz) masadaki grubun ne yaptığını tahmin eder.
+It has two parts: **rules** form the groups, and **GAD** (Group Activity Detection, our own model) predicts what the group at a
+table is doing.
 
 ```mermaid
 flowchart TD
-    K["Kişinin iskeleti<br/>5 FPS"] --> F["Kare özellikleri<br/>79 özellik + 52 geçerlilik maskesi"]
-    F --> W["5 sn'lik pencere<br/>25 kare x 131"]
-    W --> C["Kişi kodlayıcısı<br/>2 x Conv1d + BiLSTM + havuz + FC"]
-    C --> H["Kişi gömmesi, 128"]
-    Q{"Kişi nerede?"} -->|"masada"| G["Aynı masadakiler = 1 grup"]
-    Q -->|"sırada, en az 9 sn"| QU["Queueing"]
-    Q -->|"hiçbiri"| OT["Other"]
+    K["Skeleton of the person<br/>5 FPS"] --> F["Frame features<br/>79 features + 52 validity masks"]
+    F --> W["5 s window<br/>25 frames x 131"]
+    W --> C["Person encoder<br/>2 x Conv1d + BiLSTM + pooling + FC"]
+    C --> H["Person embedding, 128"]
+    Q{"Where is the person?"} -->|"at a table"| G["People at the same table = 1 group"]
+    Q -->|"in the queue, at least 9 s"| QU["Queueing"]
+    Q -->|"neither"| OT["Other"]
     H --> G
-    G --> AT["Grup başlığı<br/>4 kafalı self-attention + havuz"]
-    AT --> PR["Working / Eating / Fighting /<br/>Queueing / Other olasılıkları"]
-    PR --> CM["Kameraların birleşimi<br/>görünürlük ağırlıklı"]
-    CM --> SM["Yumuşatma<br/>sınıf en az 3 sn sürer"]
+    G --> AT["Group head<br/>4-head self-attention + pooling"]
+    AT --> PR["Working / Eating / Fighting /<br/>Queueing / Other probabilities"]
+    PR --> CM["Fusion of the cameras<br/>weighted by visibility"]
+    CM --> SM["Smoothing<br/>a class lasts at least 3 s"]
 ```
 
-- **Özellikler** (`core/activity/features/`): üst gövde noktaları (27), duruş ve kol geometrisi (19), hareket (7), en yakın
-  kişiyle ilişki (3), zamansal özetler (5), bacak (18). Görünmeyen değer maskelenir.
-- **Neden attention:** bir grubun aktivitesi üyelerin birlikte yaptığından çıkar; örneğin Fighting iki kişinin karşılıklı
-  hareketidir.
-- **Boyut:** 205.127 parametre. Kodlayıcının bir de duruş başlığı vardır; canlı ve çevrimdışı akışta duruş LSTM'den gelir.
-- **Kod:** `core/activity/model.py` (ağ), `core/activity/groups.py` (ortak adımlar), `analysis/decisions.py` (canlı),
-  `core/activity/report.py` (çevrimdışı).
-- Eğitim kodu bu repoda değildir.
+- **Features** (`core/activity/features/`): upper-body points (27), posture and arm geometry (19), motion (7), relation to the
+  nearest person (3), temporal summaries (5), legs (18). Values that are not visible are masked.
+- **Why attention:** the activity of a group follows from what its members do together; Fighting, for example, is a mutual
+  action of two people.
+- **Size:** 205,127 parameters. The encoder also has a posture head; in the live and offline flows the posture comes from the
+  LSTM.
+- **Code:** `core/activity/model.py` (network), `core/activity/groups.py` (shared steps), `analysis/decisions.py` (live),
+  `core/activity/report.py` (offline).
+- The training code is not in this repo.
 
-**Sınıflar.** Veri setindeki 7 etiket 5 sınıfa iner:
+**Classes.** The 7 labels of the dataset are reduced to 5 classes:
 
-| Veri seti | Bizim sınıf |
+| Dataset | Our class |
 |---|---|
 | Working | Working |
 | Eating | Eating |
 | Fighting | Fighting |
 | Queueing, Ordering | Queueing |
-| Taking selfie, Individual (grupta olmayan) | Other |
+| Taking selfie, Individual (not in a group) | Other |
 
-## 5. Sonuçlar
+## 5. Results
 
-### Grup aktivitesi (GAD + gruplama kuralları)
+### Group activity (GAD + grouping rules)
 
-| | Working | Eating | Fighting | Queueing | Other | **Ortalama** |
+| | Working | Eating | Fighting | Queueing | Other | **Mean** |
 |---|---|---|---|---|---|---|
-| **F1** | .880 | .782 | .831 | .933 | .920 | **.869** (%95: .859–.879) |
+| **F1** | .880 | .782 | .831 | .933 | .920 | **.869** (95%: .859–.879) |
 
-**Bu F1 ne anlama gelir?**
-- **F1**, kesinlik ile duyarlılığın dengeli ortalamasıdır; 1 kusursuzdur. *Kesinlik*: "Eating" denen kişilerin ne kadarı
-  gerçekten yiyor? *Duyarlılık*: gerçekten yiyenlerin ne kadarı bulundu?
-- **Sayılan birim** bir kişinin 5 saniyelik penceresidir. Her pencerede sistemin o kişiye verdiği aktivite gerçek olanla
-  karşılaştırılır.
-- **.869**, beş sınıfın F1'lerinin eşit ağırlıklı ortalamasıdır; az görülen sınıflar da eşit sayılır.
-- **Uçtan uca gruplama dahildir:** kimin hangi grupta olduğunu da sistem bulur, hazır verilmez.
-- **Test verisi:** F mekânından 65, C mekânından 37 klip, dörder kamera; eğitimde kullanılmadılar.
-- **Etiketler:** veri seti yalnız gruptaki kişilere aktivite etiketi verir. Grupta olmayanlardan 300 kişi örneklenip elle
-  etiketlendi ve sayıya ağırlıklarıyla katıldı.
+**What does this F1 mean?**
+- **F1** is the balanced mean of precision and recall; 1 is perfect. *Precision*: how many of the people labelled "Eating" are
+  really eating? *Recall*: how many of the people who are really eating were found?
+- **The unit counted** is a 5-second window of one person. In every window, the activity the system gives that person is
+  compared with the true one.
+- **.869** is the equally weighted mean of the F1 of the five classes; rare classes count as much as common ones.
+- **End-to-end grouping is included:** the system also finds who belongs to which group, this is not given.
+- **Test data:** 65 clips from venue F and 37 from venue C, four cameras each; they were not used in training.
+- **Labels:** the dataset gives activity labels only to people in a group. 300 people who are not in a group were sampled,
+  labelled by hand and added to the score with their weights.
 
-Karışıklık matrisi (ağırlıklı pencere; satır gerçek, sütun tahmin):
+Confusion matrix (weighted windows; rows are true, columns are predicted):
 
 | | Working | Eating | Fighting | Queueing | Other |
 |---|---|---|---|---|---|
@@ -167,57 +171,58 @@ Karışıklık matrisi (ağırlıklı pencere; satır gerçek, sütun tahmin):
 | **Queueing** | 73 | 0 | 7 | 5741 | 570 |
 | **Other** | 125 | 580 | 358 | 112 | 14829 |
 
-Gruplar arasındaki en belirgin karışma Eating ile Working arasındadır.
+Among the group classes, the clearest confusion is between Eating and Working.
 
-Okurken bilinmesi gerekenler:
-- Kişi kutuları ve kimlikleri veri setinin etiketlerinden alındı; takip hataları bu skora dahil değildir.
-- 300 kişinin etiketi model tahmininin elle onaylanmasıyla kondu; skor bir miktar iyimser olabilir.
-- Skor, o dönemki tek kameralı gruplama kurallarıyla ölçüldü (bu kurallar artık repoda değildir). Bugünkü çok kameralı
-  akış grupları `table_stats.py` ile kurar; bu hâliyle uçtan uca aktivite skoru ölçülmedi.
-- Tek eğitim tohumu; eğitim ve test aynı iki mekândandır.
+Keep in mind when reading these results:
+- Person boxes and identities were taken from the dataset labels; tracking errors are not part of this score.
+- The labels of the 300 people were set by manually approving the model's predictions; the score may be somewhat optimistic.
+- The score was measured with the single-camera grouping rules of that time (these rules are no longer in the repo). Today's
+  multi-camera flow forms the groups with `table_stats.py`; the end-to-end activity score was not measured in this form.
+- One training seed; training and test come from the same two venues.
 
-### Duruş (GAD'ın duruş başlığı)
+### Posture (posture head of GAD)
 
-| | Oturuyor | Ayakta | Makro F1 |
+| | Sitting | Standing | Macro F1 |
 |---|---|---|---|
 | F1 | .951 | .863 | **.907** |
 
-Masa kararlarında kullanılan duruş LSTM'inin ayrı bir test skoru bu repoda kayıtlı değildir.
+No separate test score is recorded in this repo for the posture LSTM used in the table decisions.
 
-### Kameralar arası kimlik
+### Identity across cameras
 
-Çevrimdışı, gerçek etiketli E kesitleri (E_s03 ayar sırasında kullanılmadı):
+Offline, on the E sequences with ground truth (E_s03 was not used during tuning):
 
-| | E_s01 | E_s02 | E_s03 | Toplam |
+| | E_s01 | E_s02 | E_s03 | Total |
 |---|---|---|---|---|
 | IDF1 | .952 | .976 | .978 | **.969** |
 
-Canlı ve çevrimdışı, 12 kesit:
+Live and offline, 12 sequences:
 
-| | Canlı takip (v19) | Çevrimdışı |
+| | Live tracking (v19) | Offline |
 |---|---|---|
-| Kalıcı numara değişimi (toplam) | 71 | 67 |
-| Kameraların farklı numara gösterme payı | .117 | referans (0) |
-| IDF1, gerçek etiketli E kesitleri | yaklaşık .96 | .97 |
-| Klip ortasında giren kişiye yeni numara (40 yapay durum) | .913, 2 hatalı | – |
+| Lasting number changes (total) | 71 | 67 |
+| Share of cameras showing a different number | .117 | reference (0) |
+| IDF1, E sequences with ground truth | about .96 | .97 |
+| New number for a person entering mid-clip (40 synthetic cases) | .913, 2 wrong | – |
 
-- Canlı takibin ayarları bu 12 kesitte seçildi; bağımsız test kesiti yoktur.
-- Uyuşmazlık, çevrimdışı sonuca göre ölçülür; o da hatasız değildir.
-- Ölçümde takibin kendi verdiği numara kullanılır (`outputs/live_ids/*.csv` içindeki `tracker_id`).
+- The live tracking settings were chosen on these 12 sequences; there is no independent test sequence.
+- The disagreement is measured against the offline result, which is not error-free either.
+- The measurements use the tracker's own number (`tracker_id` in `outputs/live_ids/*.csv`).
 
-### Hız
+### Speed
 
-RTX 3060 Laptop'ta dört kamera birlikte yaklaşık 4–5 kare/sn (kaynak 5 kare/sn). İlk analizde modellerin yüklenmesi ek süre
-alır.
+About 4–5 frames/s with four cameras together on an RTX 3060 Laptop (the source is 5 frames/s). Loading the models takes extra
+time on the first analysis.
 
-### Masa segmentasyonu (`best_table_seg.pt`)
+### Table segmentation (`best_table_seg.pt`)
 
-Çalışan sistemde kullanılmaz; masalar elle çizilmiş bölgelerden gelir.
+Not used in the running system; the tables come from hand-drawn zones.
 
-| Kesinlik | Duyarlılık | F1 | mAP50 |
+| Precision | Recall | F1 | mAP50 |
 |---|---|---|---|
 | .970 | .956 | .96 | .962 |
 
-### Ölçülmeyenler
+### Not measured
 
-Masa doluluğunun etiketi yoktur. Poz tespitinin bu kesitlerdeki ayrı doğruluk skoru bu repoda kayıtlı değildir.
+There are no labels for table occupancy. No separate accuracy score of the pose detection on these sequences is recorded in this
+repo.
