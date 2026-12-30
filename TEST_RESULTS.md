@@ -1,6 +1,6 @@
 # Test sonuçları
 
-24.12.2026, RTX 3060 Laptop, Windows 11, Python 3.11.
+24.12.2026, RTX 3060 Laptop, Windows 11, Python 3.11. Testler `tests` dalındadır (`git switch tests`).
 
 | Tür | Kontrol | Başarılı | Başarısız |
 |---|---|---|---|

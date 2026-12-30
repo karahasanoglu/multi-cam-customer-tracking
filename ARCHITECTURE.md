@@ -21,7 +21,7 @@ flowchart LR
 | `cafe/analysis` | Klibin dört kamerasını işler, kararları verir, oturumu kaydeder. GPU'yu yalnız bu süreç kullanır |
 | `cafe/dashboard` | Arayüzü ve kayıtlı oturumları sunar, canlı istekleri analize iletir. Torch yüklemez |
 | `cafe/offline` | Aynı çekirdekle, kesidin tamamını görerek sonuç videoları üretir. Canlı sistemden önce kurulmuştur; dashboard ona bağlı değildir, ileride kaldırılabilir |
-| `cafe/tools` | Kalibrasyon, bölge çizimi, klip hazırlama |
+| `cafe/tools` (yalnız `tools` dalında) | Kalibrasyon, bölge çizimi, klip hazırlama |
 | `cafe/core` | Hepsinin kullandığı takip, kimlik, istatistik ve aktivite kodu |
 
 **Bağımlılık kuralı:** `core` diğerlerinin hiçbirini import etmez; `analysis`, `dashboard` ve `offline` yalnız `core`'u
@@ -125,7 +125,7 @@ flowchart TD
   hareketidir.
 - **Boyut:** 205.127 parametre. Kodlayıcının bir de duruş başlığı vardır; canlı ve çevrimdışı akışta duruş LSTM'den gelir.
 - **Kod:** `core/activity/model.py` (ağ), `core/activity/groups.py` (ortak adımlar), `analysis/decisions.py` (canlı),
-  `core/activity/report.py` (çevrimdışı). Katman ayrıntıları: [docs/activity_architecture.md](docs/activity_architecture.md).
+  `core/activity/report.py` (çevrimdışı).
 - Eğitim kodu bu repoda değildir.
 
 **Sınıflar.** Veri setindeki 7 etiket 5 sınıfa iner:
@@ -203,7 +203,7 @@ Canlı ve çevrimdışı, 12 kesit:
 
 - Canlı takibin ayarları bu 12 kesitte seçildi; bağımsız test kesiti yoktur.
 - Uyuşmazlık, çevrimdışı sonuca göre ölçülür; o da hatasız değildir.
-- `cafe/analysis/duzeltmeler.json` elle yazılmış numara düzeltmeleridir ve takip başarısı değildir. Ölçümde
+- `cafe/analysis/duzeltmeler.json` (yalnız yerelde, repoda yok) elle yazılmış numara düzeltmeleridir ve takip başarısı değildir. Ölçümde
   `outputs/live_ids/*.csv` içindeki `tracker_id` kullanılır.
 
 ### Hız

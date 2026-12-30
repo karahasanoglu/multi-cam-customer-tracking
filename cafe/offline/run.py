@@ -50,7 +50,7 @@ def run(args):
                                     rig.tables)
         for s, ca, ta, cb, tb, d in conflicts:
             print(f"UYARI: ortak masa {s}: cam{ca} masa {ta} ile cam{cb} masa {tb} zeminde {d} m ayrık; tables.json "
-                  f"yanlış olabilir (python -m cafe.tools.match_tables --seq {args.seq} --geometry)")
+                  f"yanlış olabilir (tools dalı: python -m cafe.tools.match_tables --seq {args.seq} --geometry)")
         device = 0 if torch.cuda.is_available() else "cpu"
         models = YOLO(str(config.POSE_MODEL)), ReID(device, args.reid)
         xcam_path = getattr(args, "xcam_reid", None) or (config.XCAM_REID_MODEL if config.XCAM_REID_MODEL.is_file() else None)
