@@ -21,7 +21,7 @@ def embed_all(net, x):
 
 @torch.no_grad()
 def group_head(net, h, sizes):
-    """GroupNet.group_logits'in gömmelerden sonraki kısmı (gömmeler bir kez hesaplanır)."""
+    """GAD.group_logits'in gömmelerden sonraki kısmı (gömmeler bir kez hesaplanır)."""
     sizes = torch.tensor(sizes)
     g = torch.repeat_interleave(torch.arange(len(sizes)), sizes)
     offset = torch.cumsum(sizes, 0) - sizes

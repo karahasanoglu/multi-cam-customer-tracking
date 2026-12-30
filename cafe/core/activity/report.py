@@ -12,7 +12,7 @@ from cafe import config
 from cafe.core.activity.features.features import clip_features
 from cafe.core.activity.features.windows import padded_windows
 from cafe.core.activity.groups import STEP, embed_all, group_head, table_labels, visibility
-from cafe.core.activity.grouping.common import CLASSES, load_groupnet, normalize
+from cafe.core.activity.grouping.common import CLASSES, load_gad, normalize
 from cafe.core.multicam import overlay, staff, table_stats
 from cafe.core.tracking import zones
 from cafe.core.tracking.draw import draw_label
@@ -36,14 +36,14 @@ def camera_windows(tracks, kp_index, kpts, cam):
     return x, rows.index.to_numpy()[[where[(t, f)] for t, f in meta[:, 2:4]]]
 
 
-def predict(run_dir, groupnet=config.GROUPNET_MODEL):
+def predict(run_dir, gad=config.GAD_MODEL):
     """tracks.csv satırlarına durum ve aktivite sütunları eklenmiş tablo."""
     tracks = pd.read_csv(run_dir / "tracks.csv")
     states = pd.read_csv(run_dir / "stats" / "durum.csv")
     state = {(f, g): (d, m) for f, g, d, m in zip(states.frame, states.global_id, states.durum, states.masa)}
     kp = np.load(run_dir / "keypoints.npz")
     kp_index = {(int(f), int(c), int(t)): i for i, (f, c, t) in enumerate(zip(kp["frame"], kp["camera"], kp["local_id"]))}
-    net, mean, std = load_groupnet(groupnet)
+    net, mean, std = load_gad(gad)
     n = len(tracks)
     window = np.full(n, -1)
     xs = []

@@ -1,4 +1,4 @@
-"""Çıkarım pencereleri: her (track, kare) satırını ortalayan 25 karelik özellik penceresi (GroupNet girdisi)."""
+"""Çıkarım pencereleri: her (track, kare) satırını ortalayan 25 karelik özellik penceresi (GAD girdisi)."""
 import numpy as np
 
 W, CENTER = 25, 12

@@ -45,7 +45,7 @@ flowchart TD
     Z --> G["Kalibrasyonla zemin planı<br/>kameralar arası 3B kanıt"]
     G --> N["Kimlik süreci<br/>live_tracker: ortak numara"]
     N --> S["Masa ve sıra kararları<br/>son 30 sn"]
-    N --> E["Grup aktivitesi<br/>GroupNet"]
+    N --> E["Grup aktivitesi<br/>GAD"]
     S --> E
     S --> Y["Yayın, 10 sn gecikmeli<br/>görüntü + kutular + durum"]
     E --> Y
@@ -93,7 +93,7 @@ flowchart LR
     A["İlk geçiş<br/>poz, ReID, yerel takip,<br/>3B kanıt"] --> B["Ortak kimlik<br/>tracklet_ids: bütün kesit"]
     B --> C["Personel<br/>birleştirme"]
     C --> D["Masa ve sıra<br/>istatistikleri"]
-    D --> E["Grup aktivitesi<br/>GroupNet"]
+    D --> E["Grup aktivitesi<br/>GAD"]
     E --> F["tracks.csv, stats/,<br/>activity.csv, videolar"]
 ```
 
@@ -101,7 +101,7 @@ Canlıyla aynı modelleri kullanır. Fark, kimliğin klibin sonunu da bilerek ve
 
 ## 4. Grup aktivitesi
 
-İki parçadan oluşur: **kurallar** grupları kurar, **GroupNet** masadaki grubun ne yaptığını tahmin eder.
+İki parçadan oluşur: **kurallar** grupları kurar, **GAD** (Group Activity Detection, kendi modelimiz) masadaki grubun ne yaptığını tahmin eder.
 
 ```mermaid
 flowchart TD
@@ -140,7 +140,7 @@ flowchart TD
 
 ## 5. Sonuçlar
 
-### Grup aktivitesi (GroupNet + gruplama kuralları)
+### Grup aktivitesi (GAD + gruplama kuralları)
 
 | | Working | Eating | Fighting | Queueing | Other | **Ortalama** |
 |---|---|---|---|---|---|---|
@@ -176,7 +176,7 @@ Okurken bilinmesi gerekenler:
   akış grupları `table_stats.py` ile kurar; bu hâliyle uçtan uca aktivite skoru ölçülmedi.
 - Tek eğitim tohumu; eğitim ve test aynı iki mekândandır.
 
-### Duruş (GroupNet'in duruş başlığı)
+### Duruş (GAD'ın duruş başlığı)
 
 | | Oturuyor | Ayakta | Makro F1 |
 |---|---|---|---|

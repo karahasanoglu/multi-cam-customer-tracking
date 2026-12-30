@@ -18,7 +18,7 @@ from cafe.analysis.decisions import DecisionMaker
 from cafe.analysis.id_link import METHODS, IdLink
 from cafe.analysis.run_state import FrameLog, RunState
 from cafe.analysis.tracking import FrameTracker
-from cafe.core.activity.grouping.common import load_groupnet
+from cafe.core.activity.grouping.common import load_gad
 from cafe.core.multicam import staff
 from cafe.core.multicam.camera_model import load_sequence_rig
 from cafe.core.results import build, plan
@@ -38,7 +38,7 @@ def models(device):
         _MODELS["pose"] = YOLO(str(config.POSE_MODEL))
         _MODELS["reid"] = ReID(device, None)
         _MODELS["xreid"] = ReID(device, config.XCAM_REID_MODEL) if config.XCAM_REID_MODEL.is_file() else None
-        _MODELS["group"] = load_groupnet(config.GROUPNET_MODEL)
+        _MODELS["group"] = load_gad(config.GAD_MODEL)
     return _MODELS
 
 

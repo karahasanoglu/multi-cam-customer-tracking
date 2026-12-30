@@ -20,9 +20,9 @@ LABEL_SPAN = (40, 20)  # kare; masa etiketi bu aralıktaki olasılıklardan (ger
 
 
 class DecisionMaker:
-    def __init__(self, cams, run, log, link, tracker, groupnet, multi_queue):
+    def __init__(self, cams, run, log, link, tracker, gad, multi_queue):
         self.cams, self.run, self.log, self.link, self.tracker = cams, run, log, link, tracker
-        self.net, self.mean, self.std = groupnet
+        self.net, self.mean, self.std = gad
         self.multi_queue = multi_queue
         self.frames = {}                    # kare -> {numara: (durum, masa)}
         self.embedded, self.visible = {}, {}

@@ -11,12 +11,12 @@ The results are shown in the browser, on a live dashboard.
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | System, services, pipeline, activity model and all model results (in Turkish) |
 | [TEST_RESULTS.md](TEST_RESULTS.md) | Results of the unit, system and stress tests (in Turkish) |
-| [data/cafe_rt/README.md](data/cafe_rt/README.md) | Format of the sequence folders |
+| `data/cafe_rt/README.md` (`tools` branch) | Format of the sequence folders |
 
 | Branch | Contents |
 |---|---|
 | `main` | The running system: dashboard, live analysis, offline jobs |
-| `tools` | `main` + `cafe/tools`: calibration, zone drawing and clip preparation |
+| `tools` | `main` + `cafe/tools` (calibration, zone drawing, clip preparation) and `data` (ground-truth labels, other sequences) |
 | `tests` | `tools` + `tests`: unit, system and stress tests |
 
 ## 1. Installation
@@ -39,7 +39,7 @@ The model weights are not in the repo (about 68 MB). Download them from the shar
 | `pose_yolo26s.pt` | Person and pose detection |
 | `reid_osnet_ibn_x1_0.pt` | Appearance vector (ReID) |
 | `posture_lstm.pt` | Sitting / standing |
-| `activity_groupnet.pt` | Group activity |
+| `gad.pt` | GAD (Group Activity Detection): our own model that predicts what the people at a table are doing together, from their skeletons over 5 s (Conv1d + BiLSTM per person, self-attention over the group). It is not the model proposed in the Café paper |
 | `live_tracker/{camera,person,merge}_{A,B,C,E,F,all}.joblib` | Small decision models of the live number tracking: `camera` links a box to a track within the camera, `person` links the track to the right person, `merge` decides whether two numbers are the same person. A file with a venue letter was trained with that venue left out; if a venue has no file, `all` is used |
 | `best_table_seg.pt` | Table segmentation; not used by the running system |
 
@@ -68,7 +68,7 @@ python -m cafe.offline.prepare --seqs A_s01 C_s03           # tracking + identit
 python -m cafe.offline.run --seq C_s02 --cams 17 18 19 20   # multi-camera tracking only
 python -m cafe.offline.activity --run outputs/multicam/<output>
 python -m cafe.offline.table_stats --run outputs/multicam/<output>
-python -m cafe.offline.single_camera --seq E_s01 --cam 13   # single camera
+python -m cafe.offline.single_camera --seq E_s02 --cam 13   # single camera
 ```
 
 Without `--seqs`, `prepare` processes every clip in the list. The dashboard does not show these results, only its own live
@@ -162,7 +162,7 @@ scenes/C/
     cam17/zones.json ... cam20/zones.json    table, counter, queue, staff and mirror zones
 ```
 
-Sequences that are not on the dashboard are under `data/cafe_rt/sequences/`, in the same format.
+Sequences that are not on the dashboard are under `data/cafe_rt/sequences/` on the `tools` branch, in the same format.
 
 The commands below use `cafe.tools`, which is on the `tools` branch (`git switch tools`).
 
@@ -236,7 +236,7 @@ Clips covered by each sequence (bold ones are on the dashboard):
 
 - A "valid" range means the clips in which the cameras did not move; a clip outside the range needs its geometry prepared
   again.
-- The activity model (GroupNet) was trained and tested only on clips from venues **F and C** (cameras 5–8 and 17–20).
+- The activity model (GAD) was trained and tested only on clips from venues **F and C** (cameras 5–8 and 17–20).
 - Cross-camera identity labels exist only for E_s01, E_s02 and E_s03.
 
 ## 6. Directory structure
@@ -247,7 +247,7 @@ cafe/
   core/          shared code: used by every part, depends on none of them
     tracking/      single camera: pose, ReID, Deep OC-SORT, posture, zones
     multicam/      calibration, cross-camera identity, live tracking, table and queue statistics
-    activity/      GroupNet, features, group decisions, presentation video
+    activity/      GAD, features, group decisions, presentation video
     results/       files read by the dashboard, floor plan
     clips.json     the dashboard clips
   analysis/      SERVICE 1: live analysis (GPU)
@@ -256,7 +256,7 @@ cafe/
   offline/       offline jobs: prepare, run, activity, build, table_stats, single_camera
   tools/         `tools` branch only: python -m cafe.tools.<tool>
 scenes/          geometry of the venues and sequences
-data/cafe_rt/    sequences that are not on the dashboard, and labels
+data/            `tools` branch only: sequences that are not on the dashboard, and labels
 models/          weights (not in git)
 outputs/         results (not in git)
 tests/           `tests` branch only: unit tests; tests/system: system and stress tests

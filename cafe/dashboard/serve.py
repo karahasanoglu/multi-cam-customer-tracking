@@ -53,7 +53,7 @@ def settings():
     """Ayarlar sayfasındaki model ve takip parametreleri: [[başlık, [[ad, değer], ...]], ...]."""
     return [
         ["Models", [["Person pose", config.POSE_MODEL.stem], ["Appearance (Re-ID)", config.REID_MODEL.stem],
-                    ["Group activity", config.GROUPNET_MODEL.stem], ["Input size", f"{config.IMGSZ} px"],
+                    ["Group activity", config.GAD_MODEL.stem], ["Input size", f"{config.IMGSZ} px"],
                     ["Pose confidence threshold", config.POSE_CONF]]],
         ["Live analysis", [["Source frame rate", f"{config.FPS:.1f} FPS"],
                            ["Decision window", f"{config.LIVE_WINDOW_SEC:.0f} s"],

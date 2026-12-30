@@ -14,14 +14,14 @@ from cafe.core.multicam import table_stats
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--run", required=True, type=Path, help="cafe/offline/run.py çıktı klasörü")
-    p.add_argument("--groupnet", type=Path, default=config.GROUPNET_MODEL)
+    p.add_argument("--gad", type=Path, default=config.GAD_MODEL)
     p.add_argument("--no-video", action="store_true")
     a = p.parse_args()
     if not (a.run / "keypoints.npz").exists():
         raise SystemExit(f"{a.run}/keypoints.npz yok: takibi keypoint kaydeden run.py ile yeniden çalıştırın")
     info = json.loads((a.run / "run.json").read_text(encoding="utf-8"))
     table_stats.compute(a.run, min_wait=config.QUEUE_MIN_SEC, name=a.run.name)
-    act = predict(a.run, a.groupnet)
+    act = predict(a.run, a.gad)
     act.to_csv(a.run / "activity.csv", index=False)
     s = stats(act)
     (a.run / "activity_stats.json").write_text(json.dumps(s, indent=1, ensure_ascii=False), encoding="utf-8")

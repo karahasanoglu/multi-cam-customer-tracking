@@ -6,7 +6,7 @@ SMOOTH = 10  # çıkarımda kişinin son SMOOTH penceresinin olasılık ortalama
 N_BASE = 27  # pencerede maskesiz ilk N_BASE özellik (üst gövde noktaları)
 
 
-class GroupNet(nn.Module):
+class GAD(nn.Module):
     """Kişi kodlayıcısı (2x Conv1d + BiLSTM + ortalama/maks havuz + FC) üzerinde iki başlık: kişi başına posture (2) ve
     grup başına aktivite."""
 

@@ -23,7 +23,7 @@ POSTURE_LSTM_MODEL = MODELS / "posture_lstm.pt"  # duruş LSTM'i (oturuyor / aya
 DEEPOCSORT = Path(__file__).resolve().parent / "core" / "tracking" / "deepocsort.yaml"  # Relinker kapalı
 
 # Grup aktivitesi (cafe.core.activity)
-GROUPNET_MODEL = MODELS / "activity_groupnet.pt"  # kişi başına duruş, grup başına aktivite
+GAD_MODEL = MODELS / "gad.pt"  # kişi başına duruş, grup başına aktivite
 
 
 def sequence_dir(seq):

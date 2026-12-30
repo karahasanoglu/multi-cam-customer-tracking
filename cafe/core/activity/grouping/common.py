@@ -1,17 +1,15 @@
-"""GroupNet yükleme ve girdi normalizasyonu (cafe/core/activity/report.py ve canlı işleme kullanır)."""
+"""GAD yükleme ve girdi normalizasyonu (cafe/core/activity/report.py ve canlı işleme kullanır)."""
 import numpy as np
 import torch
 
 from cafe import config
-from cafe.core.activity.model import CLASSES, N_BASE, GroupNet
-
-GROUPNET = config.GROUPNET_MODEL
+from cafe.core.activity.model import CLASSES, GAD, N_BASE
 
 
-def load_groupnet(path=GROUPNET):
+def load_gad(path=config.GAD_MODEL):
     """(model, mean, std)."""
     ck = torch.load(path, map_location="cpu", weights_only=False)
-    net = GroupNet(ck["n_in"], n_classes=len(CLASSES))
+    net = GAD(ck["n_in"], n_classes=len(CLASSES))
     net.load_state_dict({k: v for k, v in ck["model"].items() if k.split(".")[0] in dict(net.named_children())})
     return net.eval(), ck["mean"], ck["std"]
 
