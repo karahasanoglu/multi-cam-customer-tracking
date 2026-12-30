@@ -24,6 +24,7 @@ class FixTests(unittest.TestCase):
         v.update(1, [5, 2], {2: 9}, [False, False], [1, 1])
         self.assertEqual([v(0, 1, 0, 0), v(1, 1, 0, 0)], [2, 5])
 
+    @unittest.skipUnless(live_direct.FIXES.is_file(), "duzeltmeler.json yalnız yerelde")
     def test_list_file_is_valid(self):
         for rules in json.loads(live_direct.FIXES.read_text(encoding="utf-8")).values():
             for r in rules:

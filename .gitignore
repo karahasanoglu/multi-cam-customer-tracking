@@ -29,3 +29,6 @@ desktop.ini
 
 # Aktivite verileri
 data/activity/
+
+# Elle yazılmış numara düzeltmeleri (yalnız yerelde)
+duzeltmeler.json
