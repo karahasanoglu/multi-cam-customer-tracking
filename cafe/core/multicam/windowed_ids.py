@@ -1,4 +1,3 @@
-"""Canlı işlemede pencereli kimlik düzeltmesi."""
 import queue
 import time
 from collections import Counter, defaultdict
@@ -19,7 +18,6 @@ RAW_MIN_SHARE = .8
 
 
 def _prune(evidence, start):
-    """Kanıttan start karesinden önceki her şeyi atar (pencere)."""
     for name in ("frames", "clean", "drift"):
         table = getattr(evidence, name)
         for key in list(table):
@@ -39,7 +37,6 @@ def _prune(evidence, start):
 
 
 def worker(inq, outq, seq, cams, sizes, overrides):
-    """Ayrı süreç."""
     for k, v in overrides.items():
         setattr(tracklet_ids, k, v)
     rig = load_sequence_rig(config.seq_config(seq, "cameras"), config.seq_config(seq, "tables"), seq, cams, sizes)
@@ -86,8 +83,6 @@ def worker(inq, outq, seq, cams, sizes, overrides):
 
 
 class IdView:
-    """Kimlik turlarının sonucundan ekrandaki kararlı numaralar. view(satır, kamera, yerel, çevrimiçi kimlik)."""
-
     def __init__(self):
         self.offset = 0
         self.disp = np.zeros(0, np.int32)
@@ -100,15 +95,12 @@ class IdView:
         self.rounds, self.frame = 0, 0
 
     def _before(self, i):
-        """Kaydın bu turdan önceki numarası: ekranda gösterilen, yoksa önceki turdaki."""
         d = self.shown.get(i)
         if d is None and self.offset <= i < self.offset + len(self.disp):
             d = int(self.disp[i - self.offset])
         return d or 0
 
     def update(self, offset, keys, raws, ids, staff, frame):
-        """offset: turun ilk kaydının sırası; keys: turdaki kayıtların (kamera, yerel) listesi; raws: çevrimiçi
-        kimlikleri; ids: turun kimlikleri (0: kimliksiz)."""
         ids = ids.tolist()
         overlap = Counter((k, self._before(offset + j)) for j, k in enumerate(ids))
         mapping, used = {}, set()
@@ -141,7 +133,6 @@ class IdView:
         return self.lookup(i, cam, local, raw)[0]
 
     def lookup(self, i, cam, local, raw):
-        """Return the display ID and the branch that supplied it."""
         j = i - self.offset
         if 0 <= j < len(self.disp) and self.disp[j]:
             return int(self.disp[j]), "corrected"
@@ -160,6 +151,5 @@ class IdView:
         return d, "provisional"
 
     def mark(self, i, d):
-        """Kayıt ekranda d numarasıyla gösterildi (sonraki turlar bu numarayı korur)."""
         if d:
             self.shown[i] = d

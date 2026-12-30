@@ -1,4 +1,3 @@
-"""Takip çıktısının grup aktivitesi: activity.csv, activity_stats.json ve activity.mp4."""
 import json
 from collections import defaultdict
 from contextlib import ExitStack
@@ -23,7 +22,6 @@ COLORS = {"Working": (230, 140, 40), "Eating": (60, 180, 75), "Fighting": (147, 
 
 
 def camera_windows(tracks, kp_index, kpts, cam):
-    """Bir kameranın tracks.csv satırları için pencereler: (x, satır indeksleri)."""
     rows = tracks[tracks.camera == cam]
     k = np.array([kp_index[(f, cam, t)] for f, t in zip(rows.frame, rows.local_id)])
     pose = {"track": rows.local_id.to_numpy(), "frame": rows.frame.to_numpy() * STEP,
@@ -37,7 +35,6 @@ def camera_windows(tracks, kp_index, kpts, cam):
 
 
 def predict(run_dir, gad=config.GAD_MODEL):
-    """tracks.csv satırlarına durum ve aktivite sütunları eklenmiş tablo."""
     tracks = pd.read_csv(run_dir / "tracks.csv")
     states = pd.read_csv(run_dir / "stats" / "durum.csv")
     state = {(f, g): (d, m) for f, g, d, m in zip(states.frame, states.global_id, states.durum, states.masa)}
@@ -105,8 +102,6 @@ def predict(run_dir, gad=config.GAD_MODEL):
 
 
 def stats(act):
-    """Saniye olarak: kişi başına durum / aktivite süreleri (her kişi kare başına bir kez) ve masa başına grup
-    aktivitesi süreleri (masa kare başına bir kez)."""
     dt = 1 / config.FPS
     one = act[act.global_id.notna() & (act.activity != "Personel")].drop_duplicates(["frame", "global_id"])
     tables = {}
@@ -167,7 +162,6 @@ def render(run_dir, act, info):
 
 
 def produce(folder):
-    """Takip çıktısına personel ayrıntısı, istatistik, aktivite ve sunum videosunu ekler."""
     print("personel parçaları / ayna:", staff.refine(folder), flush=True)
     info = json.loads((folder / "run.json").read_text(encoding="utf-8"))
     table_stats.compute(folder, min_wait=config.QUEUE_MIN_SEC, name=folder.name)

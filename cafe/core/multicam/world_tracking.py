@@ -1,4 +1,3 @@
-"""Shared identities as people tracked on the floor plan (metres), for rigs with camera models."""
 from collections import deque
 from dataclasses import dataclass, field
 
@@ -40,7 +39,6 @@ FEET = dict(confidence=.5, bottom_fraction=.18)
 
 @dataclass
 class Observation:
-    """One box of one camera in one frame."""
     local_id: int
     box: np.ndarray
     point: np.ndarray | None
@@ -52,8 +50,6 @@ class Observation:
 
 
 def observe(tid, box, kp, posture, shared_table, embedding, cut=False):
-    """Observation with the feet point: the visible ankles near the box bottom (for a seated person both ankles and,
-    above them, both knees). cut: the raw (distorted) box touches the image border."""
     ankle = kp[15:17]
     valid = ((ankle[:, 2] >= FEET["confidence"])
              & (ankle[:, 1] >= box[3] - FEET["bottom_fraction"] * (box[3] - box[1]))
@@ -87,8 +83,6 @@ class WorldTrack:
 
 
 def _survival_key(track):
-    """Merge order: the track seen in more camera frames (the clearer, longer-kept view) survives; on a tie the older
-    one."""
     return -sum(len(frames) for frames in track.visible.values()), track.first_seen, track.gid
 
 
@@ -109,13 +103,10 @@ def _keypoints(o):
 
 
 def agreement(o1, P1, o2, P2):
-    """3D agreement of two views: (position xy, shoulder height or None, cost in [0, 1]) when they agree, False when
-    they contradict, None when the views share too few keypoints to tell."""
     return agreement_detail(o1, P1, o2, P2)[0]
 
 
 def agreement_detail(o1, P1, o2, P2):
-    """(agreement(), median reprojection error in box heights, triangulated floor xy, shoulder height)."""
     k1, k2 = _keypoints(o1), _keypoints(o2)
     common = sorted(k1.keys() & k2.keys())
     points, errors = {}, []
@@ -129,8 +120,6 @@ def agreement_detail(o1, P1, o2, P2):
 
 
 def agreement_details(pairs):
-    """agreement_detail() for many (o1, P1, o2, P2) pairs at once: the keypoint triangulations of all pairs are solved
-    in one batched SVD (the per-pair loop of small SVDs dominated the evidence step)."""
     cache = {}
 
     def kps(o):
@@ -174,7 +163,6 @@ def agreement_details(pairs):
 
 
 def _verdict(o1, o2, points, errors):
-    """agreement_detail()'s decision from the triangulated keypoints and their errors."""
     if len(points) < 2:
         return None, np.nan, None, None
     error = float(np.median(errors))
@@ -199,8 +187,6 @@ def _verdict(o1, o2, points, errors):
 
 
 def single_view(o, P, track=None):
-    """(floor position, gate in metres) from one camera: feet on the floor, else the shoulders at the track's measured
-    shoulder height for this posture or a typical one."""
     if o.point is not None:
         xy = _to_plane(P, o.point, 0.0)
         if xy is not None:
@@ -239,7 +225,6 @@ class WorldTracker:
         self.entries = 0
 
     def remap(self, cam, merges, expired):
-        """The local tracker joined local track old into new: new takes old's world track unless it already has one."""
         for old, new in merges.items():
             track = self._owner(cam, old)
             if track is None:
@@ -269,8 +254,6 @@ class WorldTracker:
         return track.spread + SETTINGS["spread_growth"] * (self.now - track.last_time)
 
     def _cost(self, cam, o, track, seen):
-        """Cost of giving observation o (camera cam) to track; None when impossible. seen: {camera: observation}
-        already on the track in this frame."""
         sim = float(o.embedding @ track.gallery)
         if not np.isfinite(sim) or sim < SETTINGS["min_similarity"]:
             return None
@@ -311,8 +294,6 @@ class WorldTracker:
         return (1 - w) * distance / gate + w * (1 - sim)
 
     def update(self, groups, time=None, queue=None):
-        """time: seconds of this frame in the source; frames may be unevenly spaced (default: frame / fps). queue:
-        {camera: local ids standing in the queue area} (see _queue)."""
         self.frame += 1
         self.now = self.frame * self.dt if time is None else float(time)
         groups = {c: list(groups.get(c, [])) for c in self.cameras}
@@ -363,7 +344,6 @@ class WorldTracker:
         return {c: [self._owner(c, o.local_id).gid for o in groups[c]] for c in self.cameras}
 
     def _resolve(self, cost):
-        """Hungarian assignment; a row whose best and second-best costs are too close is left out."""
         if not cost.size:
             return []
         valid = np.isfinite(cost)
@@ -446,8 +426,6 @@ class WorldTracker:
                                 reason=reason))
 
     def _verify(self, seen, assigned):
-        """A view that jumps further on the floor than the track can move is released at once (a local tracker that
-        hands a seated person's ID to someone walking past)."""
         self._release_jumps(seen, assigned)
         self._release_stand_ups(seen, assigned)
         checked = set()
@@ -480,7 +458,6 @@ class WorldTracker:
                             else k in checked or bound(*k[:3]) and bound(k[0], *k[3:]))}
 
     def _release_jumps(self, seen, assigned):
-        """A local tracker that hands someone's ID to a person nearby (typically someone walking past a seated person)."""
         self.suspects = set()
         for gid, views in list(seen.items()):
             track = self.tracks[gid]
@@ -516,7 +493,6 @@ class WorldTracker:
                 self.strikes.pop(("jump", gid, cam, views[cam].local_id), None)
 
     def _release_stand_ups(self, seen, assigned):
-        """A local tracker that hands a seated person's ID to someone standing in front of them."""
         for gid, views in list(seen.items()):
             track = self.tracks[gid]
             for cam, o in list(views.items()):
@@ -546,7 +522,6 @@ class WorldTracker:
                 self.seated_height[k] = (self.frame, base)
 
     def _shoulder_error(self, o1, P1, o2, P2):
-        """Median reprojection error (box heights) of the two shoulders triangulated from both views; 0 without both."""
         k1, k2 = _keypoints(o1), _keypoints(o2)
         common = [k for k in SHOULDERS if k in k1 and k in k2]
         if len(common) < 2:
@@ -560,8 +535,6 @@ class WorldTracker:
         return float(np.median(errors))
 
     def _merge(self, seen):
-        """Two tracks seen by different cameras now are one person after merge_frames frames in which most of their
-        view pairs agree."""
         live = {}
         gids = sorted(seen)
         for i, g1 in enumerate(gids):
@@ -636,7 +609,6 @@ class WorldTracker:
             self.merges.append(dict(frame=self.frame, kept=int(keep.gid), dropped=int(drop.gid)))
 
     def _clean(self, groups):
-        """(camera, local id) -> the box overlaps no other box in that camera."""
         clean = {}
         for c in self.cameras:
             boxes = {o.local_id: o.box for o in groups[c]}
@@ -646,7 +618,6 @@ class WorldTracker:
         return clean
 
     def _queue(self, seen, groups, queue, clean):
-        """People queueing stand close in line and hide each other, so local trackers swap their IDs there."""
         inside_now = {gid for gid, views in seen.items()
                       if any(o.local_id in queue.get(c, ()) for c, o in views.items())}
         for gid, views in seen.items():
@@ -697,7 +668,6 @@ class WorldTracker:
                 track.clean.clear()
 
     def _requeue(self, gid, seen):
-        """Swaps of one leaver and the people who queued with them (see _queue), camera by camera."""
         members = [gid] + sorted(m for m in self.tracks[gid].queue["mates"]
                                  if m in self.tracks and self.tracks[m].queue is not None)
         exited = sorted((self.tracks[m].queue["left"], m) for m in members if not self.tracks[m].queue["inside"])

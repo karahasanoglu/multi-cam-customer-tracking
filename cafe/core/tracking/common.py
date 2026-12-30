@@ -34,13 +34,11 @@ def parse_args():
 
 
 def edge_sliver(box, width):
-    """Karenin yan kenarında ince bir şerit olarak kalan kişi: kim olduğu ve ne yaptığı anlaşılmaz, çizilmez."""
     x1, y1, x2, y2 = box
     return (x1 <= EDGE_PX or x2 >= width - 1 - EDGE_PX) and x2 - x1 < EDGE_RATIO * (y2 - y1)
 
 
 def detect(model, frame, imgsz, device, areas):
-    """Dönüş: (N, 6) kutu, skor, sınıf ve (N, 17, 3) keypoint."""
     result = model.predict(frame, conf=config.POSE_CONF, imgsz=imgsz, device=device, verbose=False)[0]
     dets = result.boxes.data.cpu().numpy().astype(np.float32).reshape(-1, 6)
     kpts = result.keypoints.data.cpu().numpy() if len(dets) else np.zeros((0, 17, 3), np.float32)
@@ -49,7 +47,6 @@ def detect(model, frame, imgsz, device, areas):
 
 
 def detect_many(model, frames, imgsz, device, areas):
-    """detect() for several frames (one per camera) in one batched forward pass. areas: one zone set per frame."""
     results = model.predict(list(frames), conf=config.POSE_CONF, imgsz=imgsz, device=device, verbose=False)
     out = []
     for frame, result, area in zip(frames, results, areas):
@@ -61,10 +58,7 @@ def detect_many(model, frames, imgsz, device, areas):
 
 
 class Tracker:
-    """Deep OC-SORT (OSNet görünüş vektörleriyle) ve ardından kaybolan track'leri yeniden bağlayan Relinker."""
-
     def __init__(self, fps, settings=None):
-        """settings: Deep OC-SORT ve Relinker ayar dosyası (varsayılan config.DEEPOCSORT)."""
         cfg = yaml.safe_load(Path(settings or config.DEEPOCSORT).read_text(encoding="utf-8"))
         tracker_cfg = dict(cfg["tracker"])
         tracker_cfg["max_age"] = max(1, round(tracker_cfg.pop("max_age_sec") * fps))
@@ -73,7 +67,6 @@ class Tracker:
         self.idx = 0
 
     def __call__(self, frame, dets, embs):
-        """Dönüş: (kutular, skorlar, her track'in tespit indeksi, ID'ler)."""
         self.idx += 1
         tracks = np.asarray(self.tracker._track_detections(dets, frame, embs=embs)).reshape(-1, 8)
         det_idx = tracks[:, 7].astype(int).tolist()
@@ -84,13 +77,10 @@ class Tracker:
 
 
 def counter_standing(areas, boxes, kpts):
-    """Bacağı görünmeyen ama kasaya değen kişi ayakta sayılır."""
     return [zones.at_counter(areas, b) and zones.legs_hidden(k) for b, k in zip(boxes, kpts)]
 
 
 class Scene:
-    """Personel, masa ve masa doluluğu kararları; çizim ve çıktı satırları."""
-
     def __init__(self, areas, fps):
         self.areas = areas
         self.min_frames = max(1, round(config.MIN_TRACK_SEC * fps))

@@ -13,11 +13,7 @@ from cafe import config
 
 
 class ReID:
-    """Kişi kırpıntılarından OSNet ile birim uzunlukta 512 boyutlu görünüş vektörü çıkarır."""
-
     def __init__(self, device, path=None):
-        """path: OSNet ağırlıkları (varsayılan config.REID_MODEL); mimari dosya adından, örn. reid_osnet_ibn_x1_0.pt
-        -> osnet_ibn_x1_0."""
         self.device = "cuda" if device == 0 else "cpu"
         path = Path(path or config.REID_MODEL)
         arch = re.search(r"(osnet\w*?_x\d+_\d+)", path.stem)[1]
@@ -60,7 +56,6 @@ class ReID:
         return self._embed(self._crops(frame, boxes))
 
     def many(self, frames, boxes):
-        """__call__ for several frames (one per camera) in one forward pass: [(N_i, 512)]."""
         crops = [self._crops(f, b) if len(b) else [] for f, b in zip(frames, boxes)]
         sizes = [len(c) for c in crops]
         if not sum(sizes):
@@ -70,11 +65,7 @@ class ReID:
 
 
 class Relinker:
-    """Yeni track'i ilk `window` karesinde, son `gap_sec` içinde kaybolmuş ve yürüme mesafesindeki track'lerle görünüşe
-    göre eşler; eşleşirse eski ID'yi verir."""
-
     def __init__(self, fps, sim, gap_sec, speed, window, gallery, max_age, enabled=True):
-        """enabled=False: hiç bağlamaz (yalnız ID ve süre defteri tutar)."""
         self.fps, self.sim, self.speed, self.window, self.gallery = fps, sim, speed, window, gallery
         self.enabled = enabled
         self.gap = round(gap_sec * fps)
@@ -90,7 +81,6 @@ class Relinker:
         return self.next_id
 
     def __call__(self, idx, tracks):
-        """tracks: [(tracker id, kutu, ReID vektörü)]. Dönüş: aynı sırayla çıktı ID'leri (1'den sıralı)."""
         self.merges.clear()
         self.expired.clear()
         for rid, last in list(self.raw_last.items()):

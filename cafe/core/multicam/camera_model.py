@@ -1,5 +1,3 @@
-"""Pinhole camera with the one-parameter division lens of cafe/core/multicam/lens.py, for the four-camera floor
-calibration."""
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,11 +23,9 @@ class Camera:
 
     @property
     def P(self):
-        """3x4 projection matrix mapping world metres -> lens-corrected pixels."""
         return self.K @ np.column_stack([self.R, -self.R @ self.C])
 
     def undistort_view(self, box, kp):
-        """Map a raw xyxy box and (17, 3) keypoints to lens-corrected pixels."""
         kp = kp.copy()
         kp[:, :2] = undistort_points(kp[:, :2], self.k, self.size)
         corners = undistort_points(
@@ -47,7 +43,6 @@ class Camera:
         return distort_points(uv, self.k, self.size) if raw else uv
 
     def plane_homography(self, z=0.0):
-        """Plan (X, Y) metres on the horizontal plane at height z -> corrected pixels."""
         t = -self.R @ self.C
         return self.K @ np.column_stack([self.R[:, 0], self.R[:, 1], z * self.R[:, 2] + t])
 
@@ -65,7 +60,6 @@ class Camera:
 
 
 def rotation_from_directions(directions):
-    """World->camera rotation whose world X, Y, Z axes are (nearest to) the given camera-frame directions."""
     M = np.column_stack([np.asarray(d, float) / np.linalg.norm(d) for d in directions])
     U, _, Vt = np.linalg.svd(M)
     R = U @ Vt
@@ -92,7 +86,6 @@ TABLE_MATCH_M = .8
 
 @dataclass
 class SequenceRig:
-    """Calibrated cameras and shared table numbering of one sequence (single cameras.json load)."""
     sequence: str
     cameras: dict
     tables: dict
@@ -107,14 +100,11 @@ class SequenceRig:
 
 
 def table_plan_centres(table_polygons, camera, z=TABLE_TOP_M):
-    """{masa: zemin planında merkez (m)}: ham piksel çokgenleri, kalibre kamera modeliyle masa üstü düzlemine."""
     return {t: camera.to_plan(np.asarray(poly, float).reshape(-1, 2), z).mean(axis=0)
             for t, poly in table_polygons.items()}
 
 
 def table_conflicts(centres, tables, max_dist=TABLE_MATCH_M):
-    """Ortak numarası aynı ama zeminde birbirinden uzak masa çiftleri. centres: {kamera: {masa: merkez}}; tables:
-    {kamera: {masa: ortak masa}}. Dönüş: [(ortak masa, kamera a, masa a, kamera b, masa b, uzaklık)]."""
     by = {}
     for c, cs in centres.items():
         for t, p in cs.items():
@@ -130,7 +120,6 @@ def table_conflicts(centres, tables, max_dist=TABLE_MATCH_M):
 
 
 def load_sequence_rig(cameras_path, tables_path, seq, cams, sizes):
-    """Load calibrated per-camera models and shared table numbering for one sequence in a single disk read."""
     data = json.loads(Path(cameras_path).read_text(encoding="utf-8"))
     if data["sequence"] != seq:
         raise ValueError(f"{Path(cameras_path).name}: sekans {data['sequence']}, kaynak {seq}")

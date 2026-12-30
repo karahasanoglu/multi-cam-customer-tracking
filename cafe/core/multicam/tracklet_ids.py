@@ -1,4 +1,3 @@
-"""Kesit bittikten sonra ortak kimliklerin yerel iz düzeyinde, bütün kesitin kanıtıyla yeniden belirlenmesi."""
 import copy
 import json
 import pickle
@@ -93,7 +92,6 @@ MODEL_PATH = Path(__file__).with_name("pair_model.json")
 
 @dataclass(frozen=True)
 class ClusterConfig:
-    """Immutable configuration bundle for offline tracklet clustering (eliminates global mutation)."""
     fps: float = FPS
     vis_clean: float = VIS_CLEAN
     min_clean: int = MIN_CLEAN
@@ -220,14 +218,11 @@ def unit_mean(vectors):
 
 
 def at_border(box, size, margin=BORDER_PX):
-    """Ham (lens düzeltmesi öncesi) kutu görüntü kenarına değiyor mu: kişinin bir kısmı görüntü dışında."""
     x1, y1, x2, y2 = box[:4]
     return bool(x1 <= margin or y1 <= margin or x2 >= size[0] - margin or y2 >= size[1] - margin)
 
 
 def visibility(boxes, size=(1920, 1080), scale=8):
-    """Her kutunun, kameraya daha yakın (alt kenarı daha aşağıda) kutularca örtülmeyen alan payı. size: (genişlik,
-    yükseklik)."""
     out = np.ones(len(boxes))
     if len(boxes) < 2:
         return out
@@ -244,8 +239,6 @@ def visibility(boxes, size=(1920, 1080), scale=8):
 
 
 class CutDetector:
-    """Bütün kameralarda aynı anda görüntü tamamen değişirse sahne kesmesi."""
-
     def __init__(self, cut_diff=None):
         self.prev = None
         self.cut_diff = cut_diff
@@ -301,7 +294,6 @@ class ObsCol(IntEnum):
 
 
 def _proximity(boxes):
-    """Her kutu için aynı kameradaki öbür kutularla en büyük IoU ve en yakın merkez uzaklığı (kendi genişliğine göre)."""
     n = len(boxes)
     iou, near = np.zeros(n), np.full(n, np.inf)
     for i in range(n):
@@ -323,10 +315,7 @@ def _meta_path_for(npz_path):
 
 
 class Evidence:
-    """Kesit boyunca kare kare toplanan çift kanıtı, temiz görünüşler ve gözlem kayıtları."""
-
     def __init__(self, cams, projections, sizes=None, lens=None):
-        """sizes: {kamera: (genişlik, yükseklik)}; lens: {kamera: k} (verilmezse 0.0)."""
         self.cams = list(cams)
         self.P = {c: np.asarray(projections[c], float) for c in self.cams if c in projections}
         self.sizes = {c: tuple((sizes or {}).get(c, (1920, 1080))) for c in self.cams}
@@ -341,7 +330,6 @@ class Evidence:
         self._obs_cache = None
 
     def add(self, frame, groups, queue=None):
-        """groups: {kamera: [Observation]}; queue: {kamera: sıradaki yerel id'ler}."""
         self._obs_cache = None
         views = []
         for c in self.cams:
@@ -384,7 +372,6 @@ class Evidence:
             self.rows.append(np.array(out, float))
 
     def observations(self):
-        """Gözlem kayıtları: (OBS_COLS dizisi, keypoint'ler (N, 17, 3), ReID vektörleri (N, D))."""
         if self._obs_cache is not None:
             return self._obs_cache
         parts = []
@@ -407,7 +394,6 @@ class Evidence:
         return np.concatenate(self.rows) if self.rows else np.zeros((0, len(ROW_COLS)))
 
     def visible_cameras(self, xy, z=1.0):
-        """(x, y, z) 3B noktasının ham sensör içinde göründüğü kamera sayısı (lens bozulması dahil)."""
         n = 0
         pt = np.array([xy[0], xy[1], z, 1.0], float)
         for c, P in self.P.items():
@@ -425,8 +411,6 @@ class Evidence:
     def same_person_keypoints(self, rows, relabels=(), scene_cuts=(),
                               keypoints=wt.SETTINGS["keypoints"],
                               conf_thr=wt.SETTINGS["keypoint_confidence"], cfg=None):
-        """GT'siz kendiliğinden etiketli aynı kişi çiftlerinin eklem noktası eşlemeleri. Dönüş: ([(cam_a, cam_b, frame,
-        pt_a, pt_b)], aynı_kişi_çift_sayısı)."""
         obs, kpts, _ = self.observations()
         if not len(obs) or not self.P:
             return [], 0
@@ -451,7 +435,6 @@ class Evidence:
 
     @staticmethod
     def evidence_path(run_dir):
-        """Çıktı klasöründeki kanıt dosyası: önce güvenli evidence.npz, yoksa eski evidence.pkl."""
         run_dir = Path(run_dir)
         npz = run_dir / "evidence.npz"
         if npz.is_file():
@@ -461,14 +444,12 @@ class Evidence:
 
     @classmethod
     def load_run(cls, run_dir):
-        """Çıktı klasöründen kanıtı yükler (önce evidence.npz, yoksa geriye dönük evidence.pkl)."""
         path = cls.evidence_path(run_dir)
         if path is None:
             raise FileNotFoundError(f"{run_dir}: evidence.npz veya evidence.pkl bulunamadı")
         return cls.load(path)
 
     def save(self, path):
-        """Kanıtı kaydeder."""
         path = Path(path)
         obs, kpts, emb = self.observations()
         rows = self.all_rows()
@@ -589,8 +570,6 @@ class Evidence:
 
 
 def cuts_from_relabels(relabels, scene_cuts=(), tracks=()):
-    """{(kamera, yerel id): yeni bölümün başladığı kareler}: sıra düzeltmesi olan izler kişi sıradan çıktığında, tracks
-    içindeki bütün izler sahne kesmelerinde bölünür."""
     cuts = defaultdict(set)
     for r in relabels:
         cuts[(int(r["camera"]), int(r["local_id"]))].add(int(r["since"]))
@@ -600,9 +579,6 @@ def cuts_from_relabels(relabels, scene_cuts=(), tracks=()):
 
 
 def appearance_cuts(evidence, cfg=None):
-    """{(kamera, yerel id): kareler}: bir gözlemin ReID vektörü izin son APPEARANCE_WINDOW gözleminin ortalamasına
-    APPEARANCE_COS'tan az benziyorsa (Evidence.drift) yerel takipçi izi başka bir kişiyle sürdürmüş olabilir; iz o
-    karede bölünür."""
     cfg = ClusterConfig.from_globals() if cfg is None else cfg
     drift = getattr(evidence, "drift", {})
     out = {}
@@ -654,7 +630,6 @@ def appearance_cuts(evidence, cfg=None):
 
 
 def _persistent(cuts, clean, cfg=None):
-    """Yalnız kalıcı görünüş değişimleri."""
     if not cuts:
         return cuts
     cfg = ClusterConfig.from_globals() if cfg is None else cfg
@@ -681,7 +656,6 @@ def _persistent(cuts, clean, cfg=None):
 
 
 def node_cuts(evidence, relabels=(), scene_cuts=(), tracks=(), cfg=None):
-    """Düğüm sınırları: sıra düzeltmeleri, sahne kesmeleri ve görünüş değişimleri."""
     cuts = cuts_from_relabels(relabels, scene_cuts, tracks)
     for key, frames in appearance_cuts(evidence, cfg).items():
         cuts[key] = sorted(set(cuts.get(key, [])) | set(frames))
@@ -695,7 +669,6 @@ def node_of(cuts):
 
 
 def agreement_multiplicity(rows):
-    """Satır başına: o uyumun iki gözleminden birinin öbür kamerada en çok kaç kişiyle uyumlu olduğu (uyum değilse 0)."""
     if not len(rows):
         return np.zeros(0, int)
     f = rows[:, RowCol.FRAME]
@@ -713,7 +686,6 @@ def agreement_multiplicity(rows):
 
 
 def camera_normalizer(evidence, cfg=None):
-    """Kamera-dengeli normalizasyon: (kamera, vektör) -> normalize vektör."""
     cfg = ClusterConfig.from_globals() if cfg is None else cfg
     obs, _, emb = evidence.observations()
     if not len(obs) or emb.shape[1] == 0:
@@ -729,7 +701,6 @@ def camera_normalizer(evidence, cfg=None):
 
 
 def prototypes(x, cfg=None):
-    """Birim prototipler (APP_PROTOS satır): bir ya da iki öbeğin ortalaması (her öbekte en az MIN_CLEAN kare)."""
     cfg = ClusterConfig.from_globals() if cfg is None else cfg
     x = np.asarray([unit_vector(e) for e in x])
     one = unit_vector(x.mean(axis=0))[None]
@@ -740,7 +711,6 @@ def prototypes(x, cfg=None):
 
 
 def pair_features(evidence, cuts=None, cfg=None, norm=None):
-    """{(düğüm a, düğüm b): özellik vektörü} ve {düğüm: kareler kümesi}."""
     cfg = ClusterConfig.from_globals() if cfg is None else cfg
     node = node_of(cuts or {})
     frames = defaultdict(set)
@@ -786,7 +756,6 @@ LLR_MODEL = dict(kind="llr")
 
 @contextmanager
 def overridden(values):
-    """Kesite özel ayarlar (clips.json overrides) blok boyunca geçerli olur."""
     saved = {k: globals()[k] for k in values}
     globals().update(values)
     try:
@@ -796,7 +765,6 @@ def overridden(values):
 
 
 def load_model(path=MODEL_PATH):
-    """GT ile öğrenilmiş lojistik eşleşme modeli (karşılaştırma için); "llr" verilirse etiketsiz model."""
     if str(path) == "llr":
         return LLR_MODEL
     if str(path) == "logistic":
@@ -815,8 +783,6 @@ def logistic_score(model):
 
 
 def scorer(model, feats, frames, cannot, cfg=None):
-    """(çift ağırlığı fonksiyonu (anahtar, özellikler, n) -> log-oran, özet ya da None, öğrenilmiş LLR modeli ya da
-    None)."""
     cfg = ClusterConfig.from_globals() if cfg is None else cfg
     if model.get("kind") == "llr":
         fitted = pair_llr.fit(feats, frames, cannot, cfg.llr)
@@ -825,7 +791,6 @@ def scorer(model, feats, frames, cannot, cfg=None):
 
 
 def edge_weights(feats, model, cfg=None):
-    """model: lojistik model sözlüğü ya da scorer()'ın verdiği fonksiyon."""
     cfg = ClusterConfig.from_globals() if cfg is None else cfg
     score = model if callable(model) else logistic_score(model)
     out = {k: score(k, f, n) for k, (f, n) in feats.items() if n >= cfg.min_together}
@@ -835,7 +800,6 @@ def edge_weights(feats, model, cfg=None):
 
 
 def cannot_links(frames, cfg=None):
-    """Aynı kamerada MAX_OVERLAP kareden çok birlikte görülen düğüm çiftleri."""
     cfg = ClusterConfig.from_globals() if cfg is None else cfg
     by_cam = defaultdict(list)
     for k in frames:
@@ -850,7 +814,6 @@ def cannot_links(frames, cfg=None):
 
 
 def gaec(nodes, weights, cannot):
-    """Açgözlü toplamsal kenar daraltma: kümeler listesi."""
     members = {n: {n} for n in nodes}
     owner = {n: n for n in nodes}
     w = defaultdict(float)
@@ -879,14 +842,11 @@ def gaec(nodes, weights, cannot):
 
 
 def objective(clusters, weights):
-    """Küme içi kenar ağırlıkları toplamı (multicut amacı; büyük olan iyi)."""
     owner = {n: i for i, s in enumerate(clusters) for n in s}
     return float(sum(v for (a, b), v in weights.items() if owner.get(a) is not None and owner.get(a) == owner.get(b)))
 
 
 def exact_multicut(nodes, weights, cannot, time_limit=None, rounds=None):
-    """Kesin multicut: her kenar için ikili x (1 = kesik), en küçük Σ w x; cannot-link çiftleri kesik kenar olarak
-    eklenir. Dönüş: (kümeler, durum); durum "optimal" değilse (süre / tur sınırı) son tutarlı çözüm döner."""
     time_limit = EXACT_TIME if time_limit is None else time_limit
     rounds = EXACT_ROUNDS if rounds is None else rounds
     nodes = sorted(nodes)
@@ -961,9 +921,6 @@ def exact_multicut(nodes, weights, cannot, time_limit=None, rounds=None):
 
 
 def multicut_bound(nodes, weights, cannot, rounds=30, per_round=3000):
-    """Multicut amacının (küme içi ağırlık toplamı) üst sınırı: x kesirli LP gevşetmesi, döngü eşitsizlikleri (x_uv <=
-    yol üzerindeki x toplamı) en kısa yol ayrıştırmasıyla eklenir (scipy linprog / HiGHS, csgraph dijkstra). Dönüş:
-    (sınır, eklenen eşitsizlik)."""
     nodes = sorted(nodes)
     pos = {n: i for i, n in enumerate(nodes)}
     w = defaultdict(float)
@@ -1012,14 +969,11 @@ def multicut_bound(nodes, weights, cannot, rounds=30, per_round=3000):
 
 
 def _crossable(cuts, hard, key, a, b):
-    """Yerel izin a. ve b. parçaları arasındaki sınırların hiçbiri aşılmaz (hard) değil mi."""
     a, b = sorted((a, b))
     return not set(cuts.get(key, [])[a:b]) & set(hard.get(key, []))
 
 
 def continuity_edges(frames, cuts, hard, cfg=None):
-    """Görünüş değişiminde bölünmüş bir yerel izin ardışık parçaları arasında CONTINUITY ağırlıklı zayıf bir "aynı
-    kişi" kenarı."""
     cfg = ClusterConfig.from_globals() if cfg is None else cfg
     pieces = group_track_pieces(frames)
     out = {}
@@ -1032,7 +986,6 @@ def continuity_edges(frames, cuts, hard, cfg=None):
 
 
 def refine(clusters, weights, cannot, rounds=None):
-    """GAEC sonrası yerel arama (Keuper vd. 2015'teki KL ailesinin düğüm taşıma adımı)."""
     rounds = REFINE_ROUNDS if rounds is None else rounds
     clusters = [set(s) for s in clusters]
     owner = {n: i for i, s in enumerate(clusters) for n in s}
@@ -1064,8 +1017,6 @@ def refine(clusters, weights, cannot, rounds=None):
 
 
 def swap_tails(clusters, weights, cannot, frames, window, rounds=10):
-    """Kuyruk takası (SWAP_TAILS): A ve B kümelerini T anında ikiye böl (başı T'den önce olan parçalar önce kalır),
-    sonraki parçaları değiştir."""
     clusters = [set(s) for s in clusters]
     adj = build_adjacency(weights)
     banned = build_banned(cannot)
@@ -1102,8 +1053,6 @@ def swap_tails(clusters, weights, cannot, frames, window, rounds=10):
 
 
 def merge_blocked(clusters, weights, cannot, rounds=None, max_blockers=None):
-    """Aralarında olumlu ağırlık olan iki küme yalnız birkaç düğüm yüzünden (aynı kamerada öbür kümeyle birlikte
-    görülen."""
     rounds = MERGE_ROUNDS if rounds is None else rounds
     max_blockers = MERGE_BLOCKERS if max_blockers is None else max_blockers
     clusters = [set(s) for s in clusters]
@@ -1165,8 +1114,6 @@ def merge_blocked(clusters, weights, cannot, rounds=None, max_blockers=None):
 
 
 def blind_nodes(feats, frames, cfg=None):
-    """Hiç kanıtı olmayan düğümler: hiçbir çiftinde 3B uyum ya da çelişki payı (BLIND_INFO) ve temiz ReID yok
-    (çoğunlukla örtülü izlerin parçaları)."""
     cfg = ClusterConfig.from_globals() if cfg is None else cfg
     informed = set()
     for (a, b), (f, n) in feats.items():
@@ -1178,8 +1125,6 @@ def blind_nodes(feats, frames, cfg=None):
 
 
 def rejoin_blind_tracks(clusters, frames, cannot, cuts, hard, blind):
-    """BLIND_TRACK: hiçbir parçası kanıtlı olmayan iz (ayrılmaz kesmeler arasında) bütün olarak en uzun parçasının
-    kümesine taşınır; yasak varsa o parça yerinde kalır."""
     clusters = [set(s) for s in clusters]
     owner = {n: i for i, s in enumerate(clusters) for n in s}
     banned = build_banned(cannot)
@@ -1208,8 +1153,6 @@ def rejoin_blind_tracks(clusters, frames, cannot, cuts, hard, blind):
 
 
 def rejoin_blind(clusters, frames, cannot, cuts, hard, blind):
-    """Görünüş kesmesiyle bölünmüş bir izin kanıtsız parçaları, aynı izin kanıtlı en yakın parçasının kümesine döner
-    (önce öncekine)."""
     clusters = [set(s) for s in clusters]
     owner = {n: i for i, s in enumerate(clusters) for n in s}
     banned = build_banned(cannot)
@@ -1234,8 +1177,6 @@ def rejoin_blind(clusters, frames, cannot, cuts, hard, blind):
 
 
 def absorb(clusters, frames, cannot, cuts, hard, max_frames=None):
-    """Görünüş değişiminde bölünmüş bir yerel izin, kümelemede başka hiçbir düğümle birleşmemiş kısa parçaları (en çok
-    max_frames kare; "yalnız parça") izin en yakın yalnız olmayan parçasının kümesine katılır, önce sonrakine."""
     max_frames = ABSORB_FRAMES if max_frames is None else max_frames
     clusters = [set(s) for s in clusters]
     owner = {n: i for i, s in enumerate(clusters) for n in s}
@@ -1260,8 +1201,6 @@ def absorb(clusters, frames, cannot, cuts, hard, max_frames=None):
 
 
 def attach_short(clusters, frames, cannot, feats, model, max_frames=None, only=None, attach_min=None):
-    """Kümelemede yalnız kalan kısa düğümler (en çok max_frames kare): birlikte görüldükleri her karenin kanıtıyla
-    kümelere toplam ağırlıkları hesaplanır; en yüksek ve olumlu olan, yasaksız kümeye katılırlar."""
     max_frames = ATTACH_FRAMES if max_frames is None else max_frames
     attach_min = ATTACH_MIN if attach_min is None else attach_min
     clusters = [set(s) for s in clusters]
@@ -1291,9 +1230,6 @@ def attach_short(clusters, frames, cannot, feats, model, max_frames=None, only=N
 
 
 def node_positions(evidence, node):
-    """{düğüm: {kare: (x, y, kalite)}} zemin konumları: 2 = başka bir kameradaki tek (belirsiz olmayan) uyumlu
-    görüntüyle üçgenlenmiş (birden çoksa medyan), 1 = tek görüş ayak noktası, 0 = tek görüş omuzlar (varsayılan
-    yükseklikte)."""
     out = defaultdict(dict)
     rows = evidence.all_rows()
     if len(rows):
@@ -1317,7 +1253,6 @@ def node_positions(evidence, node):
 
 
 def _ends(frames, positions, times, cfg=None):
-    """Düğüm başına (başlangıç, bitiş): (zaman, konum, en düşük kalite) ya da None."""
     cfg = ClusterConfig.from_globals() if cfg is None else cfg
     starts, ends = {}, {}
     for n, fs in frames.items():
@@ -1335,8 +1270,6 @@ def _ends(frames, positions, times, cfg=None):
 
 
 def velocity_cannot(frames, starts, ends, cfg=None):
-    """Biri bittikten VEL_WINDOW saniye içinde öbürü başlayan iki düğüm, aradaki uzaklık VEL_MAX hızla aşılamıyorsa
-    aynı kişi olamaz (kamera fark etmez)."""
     cfg = ClusterConfig.from_globals() if cfg is None else cfg
     out = set()
     if cfg.vel_max is None:
@@ -1358,9 +1291,6 @@ def velocity_cannot(frames, starts, ends, cfg=None):
 
 
 def xcam_cannot(evidence, node, strong, cfg=None):
-    """Kameralar arası cannot-link: en az XCAM_CANNOT_MIN eş-görünür karede (kenara değmeyen) medyan üçgenleme hatası
-    max(XCAM_CANNOT_ERR, kamera çiftindeki güçlü eşlerin medyanı + XCAM_CANNOT_MAD x MAD) üstünde olan düğüm
-    çiftleri."""
     cfg = ClusterConfig.from_globals() if cfg is None else cfg
     if cfg.xcam_cannot_err is None:
         return set()
@@ -1384,7 +1314,6 @@ def xcam_cannot(evidence, node, strong, cfg=None):
 
 
 def _end_looks(evidence, node, frames, cfg=None, norm=None):
-    """Düğüm başına (ilk, son) TEMP_END temiz ReID ortalaması (APP_CAM_NORM açıkken normalize uzayda)."""
     cfg = ClusterConfig.from_globals() if cfg is None else cfg
     if norm is None:
         norm = camera_normalizer(evidence, cfg) if cfg.app_cam_norm else (lambda c, e: e)
@@ -1404,8 +1333,6 @@ def _end_looks(evidence, node, frames, cfg=None, norm=None):
 
 
 def temporal_edges(frames, starts, ends, looks, app_curve, cannot, scene_cuts=(), cfg=None):
-    """Aynı kamerada biri bittikten sonra TEMP_GAP içinde başlayan iki düğüm (farklı yerel izler) arasında kenar: yerel
-    takipçi kişiyi kaybedip yeni bir izle sürdürdüğünde iki iz aynı kişidir."""
     cfg = ClusterConfig.from_globals() if cfg is None else cfg
     if not cfg.temporal:
         return {}
@@ -1446,7 +1373,6 @@ def temporal_edges(frames, starts, ends, looks, app_curve, cannot, scene_cuts=()
 
 
 def resolve_duplicates(keys, rows, gid, clusters, weights, cfg=None):
-    """Son kontrol (kutu düzeyinde): bir kamerada bir karede aynı kimliği taşıyan birden çok kutu kalmaz."""
     cfg = ClusterConfig.from_globals() if cfg is None else cfg
     if not cfg.dedup:
         return gid, 0
@@ -1482,8 +1408,6 @@ def resolve_duplicates(keys, rows, gid, clusters, weights, cfg=None):
 
 
 def clean_by_overlap(evidence, max_iou):
-    """Temiz görünüşlerden aynı kameradaki başka bir kutuyla IoU'su max_iou'yu aşan kareleri atan sığ kopya (kanıtın
-    kendisi değişmez)."""
     obs = evidence.observations()[0]
     iou = {(int(f), int(c), int(l)): v for f, c, l, v in zip(obs[:, ObsCol.FRAME], obs[:, ObsCol.CAM],
                                                              obs[:, ObsCol.LOCAL], obs[:, ObsCol.IOU])}
@@ -1494,9 +1418,6 @@ def clean_by_overlap(evidence, max_iou):
 
 
 def rejoin_returns(clusters, evidence, node, frames, clock, cfg):
-    """Dönüş: bir kimlik bütün kameralarda bittikten sonra RETURN_GAP sn içinde başlayan kimlik, en az RETURN_CAMS
-    ortak kamerada temiz görünüş ortalamaları RETURN_COS kadar benziyorsa aynı kişidir (masadan kalkıp görüş dışına
-    çıkan ve dönen müşteri)."""
     if cfg.return_cos is None or len(clusters) < 2:
         return clusters
     owner = {n: i for i, s in enumerate(clusters) for n in s}
@@ -1542,8 +1463,6 @@ def rejoin_returns(clusters, evidence, node, frames, clock, cfg):
 
 
 def staff_cannot(evidence, node, staff, cfg, min_obs=5):
-    """Personel parçası (gözlemlerinin en az cfg.staff_sep payı `staff` içinde, çoğunlukla oturmayan) ile masada oturan
-    parça (gözlemlerinin en az cfg.staff_seated payında oturuyor ve masada) arasındaki çiftler. staff."""
     if cfg.staff_sep is None or not staff:
         return set()
     obs = evidence.observations()[0]
@@ -1569,8 +1488,6 @@ def staff_cannot(evidence, node, staff, cfg, min_obs=5):
 
 
 def staff_cut_tracks(evidence, staff, cuts, cfg):
-    """{yerel iz: kalan görünüş kesmeleri}: personel bölgesinde gözlemi olan izlerde iki yanındaki parçanın ikisi de
-    (gözlemlerinin en az cfg.staff_sep payı) personel bölgesinde olan kesmeler düşer."""
     if cfg.staff_sep is None or not staff:
         return {}
     keys = {(c, l) for c, l, _ in staff} & set(cuts)
@@ -1597,10 +1514,6 @@ def staff_cut_tracks(evidence, staff, cuts, cfg):
 
 
 def assign(rows, evidence, model, relabels=(), scene_cuts=(), times=None, cfg=None, staff=None):
-    """rows: DataFrame (frame, camera, local_id; time_sec varsa zaman ondan); scene_cuts: sahne kesmesinden sonraki ilk
-    kareler; times: {kare: saniye} (yoksa time_sec ya da kare / FPS); cfg: ClusterConfig (varsayılan modül
-    sabitleri); staff: personel bölgesindeki (kamera, yerel id, kare) gözlemleri (staff_cannot). Dönüş: (global
-    kimlikler, rapor)."""
     cfg = ClusterConfig.from_globals() if cfg is None else cfg
     if cfg.clean_iou is not None:
         evidence = clean_by_overlap(evidence, cfg.clean_iou)

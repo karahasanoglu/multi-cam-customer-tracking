@@ -1,4 +1,3 @@
-"""Ortak kimliklerin etiketsiz öz-tutarlılık denetimi (GT gerekmez)."""
 from collections import defaultdict
 
 import numpy as np
@@ -19,13 +18,11 @@ HEAD_Z = 1.0
 
 
 def _gid_lookup(rows, gid):
-    """{(kamera, yerel id, kare): kimlik}."""
     return dict(zip(zip(rows.camera.astype(int), rows.local_id.astype(int), rows.frame.astype(int)),
                     np.asarray(gid, int)))
 
 
 def positions(rows, gid, evidence):
-    """Kare ve kimlik başına zemin konumu: DataFrame (frame, gid, x, y, triangulated)."""
     lookup = _gid_lookup(rows, gid)
     tri = defaultdict(list)
     r = evidence.all_rows()
@@ -74,8 +71,6 @@ def _empty_result():
 
 
 def compute(rows, gid, evidence, times=None, scene_cuts=()):
-    """rows: DataFrame (frame, camera, local_id); gid: satır başına global kimlik; times: {kare: saniye} (yoksa kare /
-    FPS). Dönüş: metrikler sözlüğü."""
     gid = np.asarray(gid, int)
     known = gid != 0
     rows, gid = rows[known], gid[known]

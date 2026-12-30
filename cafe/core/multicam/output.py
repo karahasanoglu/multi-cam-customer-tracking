@@ -1,4 +1,3 @@
-"""Çok kameralı takibin çıktısı: video, tracks.csv, run.json ve istatistikler."""
 import colorsys
 import traceback
 from collections import Counter
@@ -18,7 +17,6 @@ from cafe.core.video import compose_panes, open_frames
 
 
 def draw_id(frame, box, cam, local, gid, is_staff=False):
-    """gid None: kimliksiz kutu (gri, G etiketi yok). is_staff: kayıtlı personel (mor, "G<n> Personel")."""
     if gid is None:
         color = (128, 128, 128)
     elif is_staff:
@@ -35,8 +33,6 @@ def draw_id(frame, box, cam, local, gid, is_staff=False):
 
 
 def fused_table_counts(records, gids, staff_ids, clock, evidence, rig, cams):
-    """{(kare, kamera): [yerel masa, ...]}: table_stats ile aynı ortak oturuş kararından, her oturan kişi için o
-    kameradaki karşılık gelen yerel masa."""
     t = pd.DataFrame([(r[0], r[1], r[2], g, r[4], r[5], r[6], r[8][1], r[8][3]) for r, g in zip(records, gids)],
                      columns=["frame", "camera", "local_id", "global_id", "local_table", "shared_table", "posture",
                               "y1", "y2"])
@@ -62,8 +58,6 @@ def fused_table_counts(records, gids, staff_ids, clock, evidence, rig, cams):
 
 
 def frame_writer(outputs, folder, cams, sizes, times, staff_ids, details, shown_ids, counts):
-    """Video (paired.mp4 / grid.mp4) ve tracks.csv: write_frame(kare, görüntüler, {kamera: [(yerel, ortak kimlik, yerel
-    masa, ortak masa, duruş, bölge, ham kutu)]}). staff_ids sonradan doldurulabilir (çizimde okunur)."""
     height = min(540, *(size[1] for size in sizes.values()))
     width, source_height = sizes[cams[0]]
     pane_size = (2 * round(width * height / source_height / 2), height)
@@ -80,8 +74,6 @@ def frame_writer(outputs, folder, cams, sizes, times, staff_ids, details, shown_
     written = [0]
 
     def write_frame(idx, images, entries):
-        """Draw and write one frame. entries: {camera: [(local id, global id, local table, shared table, posture, zone,
-        raw box)]}."""
         seconds = times[idx - 1] if times else (idx - 1) / config.FPS
         spread = Counter(g for c in cams for g in {e[1] for e in entries[c]})
         panes = []
@@ -110,10 +102,6 @@ def frame_writer(outputs, folder, cams, sizes, times, staff_ids, details, shown_
 
 def finalize(folder, seq, cams, videos, last, records, keypoints, evidence, matcher, scene_cuts, occupancies, seated,
              times, rig, areas, sizes, details, model, cluster_cfg, shown_ids, counts):
-    """Kesit sonu: ortak kimlikler bütün kesitin kanıtıyla yeniden belirlenir (tracklet_ids, ya da model None ise
-    offline_ids), personel bulunur ve birleştirilir, sonra video ve tracks.csv kaynaklar ikinci kez okunarak
-    yazılır. records: (kare, kamera, yerel, ham kimlik, yerel masa, ortak masa, duruş, bölge, ham kutu); keypoints:
-    (kare, kamera, yerel, ham keypoint'ler)."""
     with ExitStack() as outputs:
         staff_ids = set()
         write_frame = frame_writer(outputs, folder, cams, sizes, times, staff_ids, details, shown_ids, counts)
@@ -153,7 +141,6 @@ def finalize(folder, seq, cams, videos, last, records, keypoints, evidence, matc
 
 
 def complete(folder, target, details, shown_ids, counts, matcher, scene_cuts):
-    """Takip çıktısını tamamlar: run.json, masa / kuyruk istatistikleri (stats/) ve yayın."""
     details.update(status="complete", global_ids=len(shown_ids), observations=counts["rows"], scene_cuts=scene_cuts,
                    link_breaks=matcher.breaks, merges=matcher.merges, relabels=matcher.relabels)
     try:

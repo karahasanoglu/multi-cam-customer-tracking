@@ -1,11 +1,8 @@
-"""Windows'un penceresiz süreçleri yavaş çekirdeklere koymasını kapatır."""
 import ctypes
 import sys
 
 
 def full_speed():
-    """Windows penceresiz süreçleri arka plan işi sayıp yavaş çekirdeklere koyabiliyor (canlı işleme 4,8 yerine 3,1
-    kare/sn). Dönüş: uygulandı mı."""
     if sys.platform != "win32":
         return False
 

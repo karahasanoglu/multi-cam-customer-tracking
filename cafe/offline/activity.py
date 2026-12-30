@@ -1,7 +1,4 @@
-"""Çok kameralı takip çıktısında grup aktivitesi: activity.csv, activity_stats.json ve activity.mp4.
-
-    python -m cafe.offline.activity --run outputs/multicam/A_s02_cam01_cam02_cam03_cam04_demo
-"""
+"""Çok kameralı takip çıktısında grup aktivitesi: activity.csv, activity_stats.json ve activity.mp4."""
 import argparse
 import json
 from pathlib import Path

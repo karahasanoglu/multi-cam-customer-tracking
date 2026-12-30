@@ -1,7 +1,4 @@
-"""Takip çıktısından masa ve kuyruk istatistikleri (stats/).
-
-    python -m cafe.offline.table_stats --run outputs/multicam/E_k01_cam15_cam16
-"""
+"""Takip çıktısından masa ve kuyruk istatistikleri (stats/)."""
 import argparse
 from pathlib import Path
 

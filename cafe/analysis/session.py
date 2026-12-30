@@ -1,4 +1,3 @@
-"""Canlı analiz oturumu: bir kesitin dört kamerasını kare kare işler, sonucu sabit gecikmeyle kaynak hızında yayınlar."""
 import threading
 import time
 import traceback
@@ -33,7 +32,6 @@ _MODELS = {}
 
 
 def models(device):
-    """Modeller bir kez yüklenir, oturumlar arasında paylaşılır."""
     if not _MODELS:
         _MODELS["pose"] = YOLO(str(config.POSE_MODEL))
         _MODELS["reid"] = ReID(device, None)
@@ -67,7 +65,6 @@ class Session:
         self.broadcast.wake()
 
     def pause(self, on):
-        """İşlemeyi ve yayını birlikte durdurur / sürdürür."""
         self.run.paused.set() if on else self.run.paused.clear()
 
     def snapshot(self):
@@ -110,7 +107,6 @@ class Session:
                 self.final = {"status": "error", "step": str(exc), "error": traceback.format_exc()}
 
     def _save(self):
-        """Biten oturumun tamamını, yarıda durdurulanın yayınlanan kısmını kaydeder."""
         last = (self.broadcast.state or {}).get("frame", 0) if self.run.stop_event.is_set() else self.run.emitted
         self.saved = {"status": "saving", "id": None}
         try:
@@ -143,7 +139,6 @@ class Session:
         return first, loaded["pose"], loaded["reid"]
 
     def _infer(self, frames, pose, reid):
-        """Kareler, tespitler ve küçük paneller; poz ve ReID iki ayrı iş parçacığında, takiple üst üste çalışır."""
         cams, timing = self.cams, self.run.timing
 
         def detect(item):
@@ -175,7 +170,6 @@ class Session:
                 time.sleep(.02)
 
     def _emit_loop(self, decided):
-        """İşlenen kareyi sabit gecikmeyle geriden izler; kesit bitince kalan kareler hemen çıkar."""
         run, f = self.run, 1
         while not run.stop_event.is_set():
             if f <= min(run.processed - run.lag, self.link.fixed()) or (decided.is_set() and f <= run.processed):

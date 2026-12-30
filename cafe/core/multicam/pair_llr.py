@@ -1,4 +1,3 @@
-"""Etiketsiz ampirik log-olabilirlik oranı (LLR) ile kameralar arası kenar ağırlıkları."""
 from collections import defaultdict
 from dataclasses import dataclass
 
@@ -49,8 +48,6 @@ class LlrConfig:
 
 
 def _iso_llr(x1, x0, clip, w1=None, w0=None):
-    """Artan log-oran eğrisi (düğüm x'leri, log-oranlar): H1 örnekleri x1, H0 örnekleri x0 (isteğe bağlı yumuşak
-    ağırlıklarla); iki sınıf eşit tartılır."""
     w1 = np.ones(len(x1)) if w1 is None else np.asarray(w1, float)
     w0 = np.ones(len(x0)) if w0 is None else np.asarray(w0, float)
     x = np.concatenate([x1, x0]).astype(float)
@@ -64,8 +61,6 @@ def _iso_llr(x1, x0, clip, w1=None, w0=None):
 
 
 def self_labels(feats, cannot, cfg=None):
-    """Kendiliğinden etiketli çiftler: (güçlü S, geometri H1, geometri H0, görünüş H1, görünüş H0), her biri düğüm
-    çiftleri kümesi (sıralı anahtarlar)."""
     cfg = LlrConfig.from_globals() if cfg is None else cfg
     best = defaultdict(list)
     for key, (f, n) in feats.items():
@@ -110,8 +105,6 @@ def self_labels(feats, cannot, cfg=None):
 
 
 def fit(feats, frames, cannot, cfg=None):
-    """feats: tracklet_ids.pair_features çıktısı {(a, b): ([uyum, çelişki, cos, cos yok, log n], n)}; frames: {düğüm:
-    kareler}; cannot: aynı kamerada birlikte görülen düğüm çiftleri. Dönüş: ağırlık hesabı için model sözlüğü."""
     cfg = LlrConfig.from_globals() if cfg is None else cfg
     strong, geo1, geo0, app1, app0 = self_labels(feats, cannot, cfg)
     model = dict(kind="llr", samples=dict(strong=len(strong), geo_same=len(geo1), geo_diff=len(geo0),
@@ -140,8 +133,6 @@ def fit(feats, frames, cannot, cfg=None):
 
 
 def _em(model, feats, negatives, cfg=None):
-    """Kendiliğinden etiketler yalnız başlangıç: seçilen aynı-kişi çiftleri kolay (örtülmemiş, geometrisi belirgin)
-    çiftlerdir ve eğrileri yanlı yapar (belirsiz geometrili gerçek eşler fazla cezalanır)."""
     cfg = model.get("_cfg") or LlrConfig.from_globals() if cfg is None else cfg
     keys = [k for k, (f, n) in feats.items() if n >= cfg.em_min]
     if not keys or cfg.em_rounds <= 0:
@@ -172,7 +163,6 @@ def _crowd(model, a, b):
 
 
 def weight(model, key, f, n, cfg=None):
-    """Bir düğüm çiftinin kenar ağırlığı (log-oran)."""
     cfg = model.get("_cfg") or LlrConfig.from_globals() if cfg is None else cfg
     a, b = key
     k = _crowd(model, a, b)
@@ -188,7 +178,6 @@ def weight(model, key, f, n, cfg=None):
 
 
 def summary(model):
-    """run.json için okunur özet."""
     out = dict(samples=model["samples"])
     for name in ("geo", "app"):
         if model[name] is not None:

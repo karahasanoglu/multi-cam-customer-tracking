@@ -1,4 +1,3 @@
-"""Son saniyelerin penceresinde masa / sıra kararları ve masaların grup aktivitesi."""
 import time
 from collections import defaultdict
 
@@ -43,7 +42,6 @@ class DecisionMaker:
         self.run.timing["activity"] += time.perf_counter() - t1
 
     def at(self, frame):
-        """Karenin kararı; henüz verilmediyse son karar."""
         found = self.frames.get(frame)
         if found is None:
             earlier = [k for k in list(self.frames) if k < frame]
@@ -84,7 +82,6 @@ class DecisionMaker:
                                    for k, d, m in zip(g.global_id, g.durum, g.masa)}
 
     def _embed(self, df, last, final):
-        """Penceresi tamamlanan satırların kişi gömmeleri."""
         top = last if final else last - (W - 1 - CENTER)
         if top <= self.embedded_to:
             return
@@ -128,7 +125,6 @@ class DecisionMaker:
         self.embedded_to = top
 
     def _table_probabilities(self, last, final):
-        """Durumu yeterince ileriyi görmüş karelerde masa gruplarının aktivite olasılığı."""
         upto = last if final else last - PROB_LAG
         if upto <= self.prob_to:
             return

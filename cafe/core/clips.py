@@ -1,4 +1,3 @@
-"""Dashboard kesitleri (clips.json) ve arayüzde görünen mekân / klip adları."""
 import json
 from pathlib import Path
 

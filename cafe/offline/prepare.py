@@ -1,9 +1,4 @@
-"""Dashboard kesitlerinin çevrimdışı sonuçları: takip, aktivite, sunum videosu ve dashboard verisi.
-
-    python -m cafe.offline.prepare                 # hepsi
-    python -m cafe.offline.prepare --seqs A_s01 C_s03
-    python -m cafe.offline.prepare --build-only    # yalnız dashboard verisi
-"""
+"""Dashboard kesitlerinin çevrimdışı sonuçları: takip, aktivite, sunum videosu ve dashboard verisi."""
 import argparse
 
 from cafe.core.activity import report

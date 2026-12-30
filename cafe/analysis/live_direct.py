@@ -1,4 +1,3 @@
-"""Kare kare kimlik: takip (core/multicam/live_tracker.py) ayrı süreçte çalışır, numaraları DirectView tutar."""
 import json
 import time
 import traceback
@@ -26,14 +25,10 @@ STAFF_EVERY = 5
 
 
 def load_fixes(seq):
-    """Kesitin elle yazılmış numara düzeltmeleri (duzeltmeler.json): {"eski", "yeni"} ve isteğe bağlı "kamera", "kare":
-    [ilk, son]."""
     return json.loads(FIXES.read_text(encoding="utf-8")).get(seq, []) if FIXES.is_file() else []
 
 
 class StaffLooks:
-    """Mekânın kayıtlı personeline (cafe/core/multicam/staff.py) görünüşü uyan numaralar."""
-
     def __init__(self, registry):
         self.registry = registry
         self.sums = defaultdict(lambda: [0, 0.])
@@ -47,7 +42,6 @@ class StaffLooks:
             self.waiting[frame] = [(at[key], key[0], items[-1][1]) for key, items in clean.items() if key in at]
 
     def number(self, frame, numbers, alias):
-        """Karenin numaraları belli oldu. Dönüş: o ana kadarki personel numaraları."""
         def resolve(g):
             while g in alias:
                 g = alias[g]
@@ -80,7 +74,6 @@ class StaffLooks:
 
 
 def worker(inq, outq, seq, cams, sizes, overrides):
-    """Ayrı süreç."""
     full_speed()
     try:
         _work(inq, outq, seq, cams, sizes)
@@ -125,10 +118,7 @@ def _work(inq, outq, seq, cams, sizes):
 
 
 class DirectView:
-    """Kayıt sırasına göre ekrandaki numara."""
-
     def __init__(self, registered=False, fixes=()):
-        """registered: mekânın personel kaydı var mı; fixes: load_fixes."""
         self.fixes = fixes
         self.targets = {r["yeni"] for r in fixes}
         self.at = []
@@ -147,8 +137,6 @@ class DirectView:
         return g
 
     def update(self, frame, numbers, alias, is_staff, cams=()):
-        """frame: numaraları gelen kare (kareler sırayla gelir); is_staff: kutuların yerel izi personel mi; cams:
-        kutuların kamerası."""
         self.alias = alias
         self.numbers += numbers
         self.at += [frame] * len(numbers)
@@ -177,7 +165,6 @@ class DirectView:
         self.frame = frame
 
     def fix(self, frame, start, numbers):
-        """Karenin kesin numaraları; start: karenin ilk kaydının sırası."""
         self.numbers[start:start + len(numbers)] = numbers
         self.fixed = frame
 
@@ -198,8 +185,7 @@ class DirectView:
         return 0, "pending"
 
     def original(self, i):
-        """Takibin verdiği, elle düzeltilmemiş numara."""
         return self.resolve(self.numbers[i]) if i < len(self.numbers) else 0
 
     def mark(self, i, d):
-        """Gösterilen kare kesinleşmiştir; tutulacak bir şey yok."""
+        pass

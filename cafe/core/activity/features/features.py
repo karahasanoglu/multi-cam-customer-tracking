@@ -1,4 +1,3 @@
-"""5 kare/sn pose satırlarının her (track, kare) satırı için özellik vektörü ve geçerlilik maskesi."""
 import numpy as np
 
 KPT_THR = 0.4
@@ -150,8 +149,6 @@ def arm_head(kp, valid, p, v, h, hip, hip_ok, X, M):
 
 
 def legs(kp, conf, valid, p, v, origin, hip, hip_ok, h, matched, X, M):
-    """Diz ve ayak bileği konumları (omuz ortasına göre, kutu boyuyla ölçekli), diz açısı (kalça-diz-ayak bileği),
-    uyluğun dikeyliği (oturanda uyluk yataya yakın) ve ayak bileği/diz ile kalça arasındaki dikey mesafe."""
     lp = kp[:, LKNEE:RANK + 1, :2]
     lv = valid[:, LKNEE:RANK + 1]
     rel = (lp - origin[:, None]) / h[:, None, None]

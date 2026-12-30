@@ -1,4 +1,3 @@
-"""Bir karenin takibi: kamera başına yerel iz, duruş ve masa; kameralar arası çevrimiçi kimlik ve kanıt."""
 import queue
 import threading
 
@@ -14,7 +13,6 @@ from cafe.core.tracking.zones import zone_of
 
 class FrameTracker:
     def __init__(self, cams, times, sizes, rig, areas, device, models, log, send):
-        """send: kimlik sürecine mesaj gönderir (id_link.IdLink.send)."""
         self.cams, self.times, self.sizes, self.rig, self.areas = cams, times, sizes, rig, areas
         self.log, self.send, self.xreid = log, send, models["xreid"]
         pair = models["pose"], models["reid"]

@@ -1,4 +1,3 @@
-"""Yayınlanacak karenin görüntüsü ve durumu: kutular, masalar, kişiler, uyarılar."""
 import time
 from collections import defaultdict, deque
 
@@ -32,7 +31,6 @@ class FrameComposer:
         self.video, self.id_writer = video, id_writer
 
     def compose(self, f):
-        """Dönüş: (kaynak zamanı, JPEG, durum)."""
         t0 = time.perf_counter()
         now = self.times[f - 1]
         decided = self.decisions.at(f)
@@ -65,7 +63,6 @@ class FrameComposer:
         return now, jpeg.tobytes() if ok else None, state
 
     def _numbers(self, f):
-        """Kutuların ekrandaki numaraları; originals: elle düzeltilen kutularda takibin kendi numarası."""
         view = self.link.view
         with self.link.lock:
             staff_ids = view.staff

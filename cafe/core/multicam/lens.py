@@ -1,4 +1,3 @@
-"""One-parameter division model for wide-angle lens distortion."""
 import cv2
 import numpy as np
 

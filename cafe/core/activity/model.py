@@ -7,9 +7,6 @@ N_BASE = 27
 
 
 class GAD(nn.Module):
-    """Kişi kodlayıcısı (2x Conv1d + BiLSTM + ortalama/maks havuz + FC) üzerinde iki başlık: kişi başına posture (2) ve
-    grup başına aktivite."""
-
     def __init__(self, n_in, n_classes=5, conv=64, hidden=64, fc=128, heads=4, dropout=(0.2, 0.3)):
         super().__init__()
         self.conv = nn.Sequential(
@@ -29,7 +26,6 @@ class GAD(nn.Module):
         return self.fc(torch.cat([h.mean(1), h.max(1).values], 1))
 
     def group_logits(self, x, sizes):
-        """x: grupların üye pencereleri art arda, sizes: grup başına üye sayısı."""
         h = self.embed(x)
         g = torch.repeat_interleave(torch.arange(len(sizes), device=x.device), sizes)
         offset = torch.cumsum(sizes, 0) - sizes

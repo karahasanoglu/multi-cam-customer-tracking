@@ -1,4 +1,3 @@
-"""Çıkarım pencereleri: her (track, kare) satırını ortalayan 25 karelik özellik penceresi (GAD girdisi)."""
 import numpy as np
 
 W, CENTER = 25, 12
@@ -7,8 +6,6 @@ N_BASE = 27
 
 
 def padded_windows(feat, cam, clip):
-    """Çıkarım için: track'in her satırını ortalayan bir pencere. Dönüş: x (n, W, özellik), meta (cam, clip, track,
-    orta kare, 0, -1)."""
     track, frame = feat["track"], feat["frame"]
     x = np.concatenate([feat["X"], feat["M"][:, N_BASE:].astype(np.float32)], 1)
     xs, meta = [], []

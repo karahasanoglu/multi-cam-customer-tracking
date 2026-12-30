@@ -1,7 +1,3 @@
-"""Çok kameralı bir çıktının (outputs/multicam/<ad>/tracks.csv) masa ve kuyruk istatistikleri.
-
-    python -m cafe.offline.table_stats --run outputs/multicam/E_k01_cam15_cam16
-"""
 import json
 from pathlib import Path
 
@@ -30,7 +26,6 @@ def frame_durations(t):
 
 
 def session_runs(frames, durations, times, gap):
-    """Ardışık karelerden oturumlar: [(başlangıç sn, bitiş sn, süre sn, kare kümesi)]."""
     out = []
     for f in sorted(frames):
         start, end = times[f], times[f] + durations[f]
@@ -43,7 +38,6 @@ def session_runs(frames, durations, times, gap):
 
 
 def sessions(frames, durations, times, gap):
-    """Ardışık karelerden oturumlar: [(başlangıç sn, bitiş sn, süre sn)]; aradaki boşluk gap'ten kısaysa birleşir."""
     return [(s, e, d) for s, e, d, _ in session_runs(frames, durations, times, gap)]
 
 
@@ -54,7 +48,6 @@ def markdown(df):
 
 
 def scene_tables(run):
-    """Çıktının sahnesindeki ortak masa numaraları (tables.json): hiç kimsenin görünmediği masa da boş dönemle yazılır."""
     try:
         meta = json.loads((Path(run) / "run.json").read_text(encoding="utf-8"))
         data = json.loads(config.seq_config(meta["sequence"], "tables").read_text(encoding="utf-8"))
@@ -64,7 +57,6 @@ def scene_tables(run):
 
 
 def heights_of(run, t):
-    """Çıktının kanıt dosyasından omuz yükseklikleri (yoksa None)."""
     try:
         return shoulder_heights(t, Evidence.load_run(run).all_rows())
     except (FileNotFoundError, OSError, ValueError, KeyError):
@@ -72,8 +64,6 @@ def heights_of(run, t):
 
 
 def shoulder_heights(t, rows):
-    """{(kare, global_id): omuz yüksekliği}: kameralar arası uyuşan gözlem çiftlerinden üçgenlenen omuz yüksekliğinin
-    kişi-kare medyanı (kanıt satırları, tracklet_ids.ROW_COLS)."""
     rows = np.asarray(rows, float)
     if rows.ndim != 2 or rows.shape[1] < 12:
         return pd.Series(dtype=float)
@@ -88,8 +78,6 @@ def shoulder_heights(t, rows):
 
 
 def bridge_seats(t, table_col):
-    """Aynı kişinin aynı masadaki iki oturuşu arasında duruş oyu "ayakta" çıksa da, karelerin en az yarısında bir
-    kamera kişiyi o masada oturur görüyorsa kişi kalkmamıştır: o kareler oturuyor sayılır."""
     most = round(SEAT_BRIDGE_SEC * config.FPS)
     at = t[t[table_col].notna() & (t.posture == "Sitting")]
     seen = at.groupby(["global_id", table_col]).frame.unique()
@@ -109,7 +97,6 @@ def bridge_seats(t, table_col):
 
 
 def seats(t, durations, times, start, end, min_sit, heights=None):
-    """Kişi-kare masa oturuşları."""
     gap = config.TABLE_EMPTY_SEC
     has_shared = "shared_table" in t.columns and t["shared_table"].notna().any()
     table_col = "shared_table" if has_shared else "local_table"
@@ -153,8 +140,6 @@ def seats(t, durations, times, start, end, min_sit, heights=None):
 
 
 def state_table(t, times, seat_rows, queue_rows):
-    """Kişi-kare durumu (frame, global_id, durum = masa / kuyruk / diger, masa); istatistiklerin saydığı oturuş ve
-    bekleme dönemlerinin tam kare aralıkları (dönem içindeki kısa kopukluklar da)."""
     state = t[["frame", "global_id"]].drop_duplicates().set_index(["frame", "global_id"])
     state["durum"], state["masa"] = "diger", pd.NA
     frames = times.index.to_numpy()
@@ -169,14 +154,12 @@ def state_table(t, times, seat_rows, queue_rows):
 
 
 def write_states(out, t, times, seat_rows, queue_rows):
-    """stats/durum.csv (state_table)."""
     state = state_table(t, times, seat_rows, queue_rows)
     state.insert(1, "time_sec", state.frame.map(times).round(3))
     state.to_csv(out / "durum.csv", index=False)
 
 
 def queue_cameras(run):
-    """Kuyruk bölgesi çizilmiş kameralar (run.json'daki sekans ve kameralardan); bilinmiyorsa boş."""
     try:
         meta = json.loads((Path(run) / "run.json").read_text(encoding="utf-8"))
         return [c for c in meta["cameras"] if '"queue"' in config.zones_path(meta["sequence"], int(c)).read_text(encoding="utf-8")]
@@ -185,7 +168,6 @@ def queue_cameras(run):
 
 
 def queue_sessions(t, durations, times, start, end, min_wait, multi_camera_queue):
-    """Kuyrukta bekleme dönemleri: (bölge türü, [dönem]). t: seats() çıktısı (sit_votes sütunlu)."""
     gap = config.TABLE_EMPTY_SEC
     w, h = 1920, 1080
     cut = (t.x1 <= 2) | (t.y1 <= 2) | (t.x2 >= w - 2) | (t.y2 >= h - 2)
@@ -215,7 +197,6 @@ def queue_sessions(t, durations, times, start, end, min_wait, multi_camera_queue
 
 
 def compute(run, min_sit=5.0, min_wait=3.0, name=None):
-    """run/tracks.csv -> run/stats/; ozet.md yolunu döndürür. name: başlıktaki çıktı adı (varsayılan klasör adı)."""
     run = Path(run)
     out = run / "stats"
     out.mkdir(exist_ok=True)

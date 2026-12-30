@@ -12,7 +12,6 @@ def make_step(device, fps, areas, imgsz, *, with_embeddings=False, models=None):
     posture = TrackPosture(device)
 
     def step(idx, frame, detections=None, embeddings=None):
-        """detections / embeddings: precomputed for this frame (batched over cameras by the caller), else computed."""
         dets, kpts = detections if detections is not None else detect(pose_model, frame, imgsz, device, areas)
         if embeddings is None:
             embeddings = reid(frame, dets)

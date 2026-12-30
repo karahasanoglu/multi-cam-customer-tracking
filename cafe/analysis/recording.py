@@ -1,4 +1,3 @@
-"""Oturumu, ekranda gösterilen numaralarla hazır kesitlerle aynı biçimde kaydeder."""
 import json
 import shutil
 import tempfile
@@ -18,7 +17,6 @@ TRACK_COLS = ["frame", "time_sec", "camera", "local_id", "global_id", "local_tab
 
 
 def tracks_of(rows, shown, staff, last):
-    """Gösterilen kutuların tracks.csv tablosu. rows: live.COLS satırları; shown: [(satır sırası, numara)]."""
     t = pd.DataFrame([(*rows[i][:4], g, *rows[i][5:]) for i, g in shown if g and rows[i][0] <= last],
                      columns=[c for c in TRACK_COLS if c != "status"])
     spread = t.groupby(["frame", "global_id"]).camera.transform("nunique")
@@ -27,14 +25,10 @@ def tracks_of(rows, shown, staff, last):
 
 
 def staff_of(final, shown_staff):
-    """Kayıttaki personel: takibin son listesi ve ekranda kutularının çoğu personel gösterilen numaralar. Numara sonradan
-    başka numarayla birleşirse son listede yalnız yenisi durur, eski kutuların numarası da personel kalmalıdır.
-    shown_staff: {numara: [müşteri kutusu, personel kutusu]}."""
     return {int(g) for g in final} | {int(g) for g, (guest, staff) in shown_staff.items() if staff > guest}
 
 
 def save(session, last):
-    """Oturumu kaydeder; dönüş: oturum adı, kaydedilecek kadar uzun değilse None."""
     if last < 1 or session.times[last - 1] < MIN_SEC:
         return None
     sid = time.strftime("%Y%m%d_%H%M%S", time.localtime(session.started)) + "_" + session.seq

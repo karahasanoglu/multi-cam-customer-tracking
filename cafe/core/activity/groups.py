@@ -1,4 +1,3 @@
-"""Grup aktivitesinin canlı ve çevrimdışı ortak adımları: gömme, grup başlığı, masa etiketi."""
 import numpy as np
 import torch
 
@@ -10,7 +9,6 @@ UPPER = [5, 6, 7, 8, 9, 10]
 
 
 def visibility(kpts):
-    """Üst gövde görünürlüğü: baş (en güvenli yüz noktası) ve kol noktalarının güven ortalaması."""
     return np.concatenate([kpts[:, :5, 2].max(1, keepdims=True), kpts[:, UPPER, 2]], 1).mean(1)
 
 
@@ -21,7 +19,6 @@ def embed_all(net, x):
 
 @torch.no_grad()
 def group_head(net, h, sizes):
-    """GAD.group_logits'in gömmelerden sonraki kısmı (gömmeler bir kez hesaplanır)."""
     sizes = torch.tensor(sizes)
     g = torch.repeat_interleave(torch.arange(len(sizes)), sizes)
     offset = torch.cumsum(sizes, 0) - sizes
@@ -37,7 +34,6 @@ def group_head(net, h, sizes):
 
 
 def table_labels(frames, probs):
-    """Bir masanın kare dizisindeki olasılıklar -> (sınıf, olasılık) dizisi."""
     order = np.argsort(frames)
     frames, probs = np.asarray(frames)[order], np.asarray(probs)[order]
     half = SMOOTH // 2

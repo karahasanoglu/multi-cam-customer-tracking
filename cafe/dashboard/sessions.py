@@ -1,4 +1,3 @@
-"""Kaydedilmiş oturumların listesi ve açılışta temizlenmesi."""
 import json
 import re
 import shutil
@@ -9,8 +8,6 @@ ROOT = config.OUT_DIR / "dashboard" / "sessions"
 
 
 def clear(root=None):
-    """Önceki açılıştan kalan oturumları ve yarım kalmış kayıtları siler; adı oturum adına uymayana dokunmaz. Dönüş:
-    sayı."""
     root = root or ROOT
     old = [d for d in root.iterdir() if d.is_dir() and re.match(r"\d{8}_\d{6}_|\.[a-z0-9_]{8}$", d.name)] if root.is_dir() else []
     for d in old:
@@ -19,7 +16,6 @@ def clear(root=None):
 
 
 def listing(root=None):
-    """Kayıtlı oturumların özetleri, en yenisi önce."""
     root = root or ROOT
     out = []
     for f in root.glob("[0-9]*/meta.json") if root.is_dir() else ():

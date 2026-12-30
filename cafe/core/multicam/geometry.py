@@ -1,15 +1,12 @@
-"""Stateless 2D/3D multi-camera geometry and vector helpers."""
 import numpy as np
 
 
 def unit_vector(v):
-    """Return a float64 unit-norm copy of vector v (safe at zero norm)."""
     v = np.asarray(v, float)
     return v / (np.linalg.norm(v) + 1e-9)
 
 
 def box_iou(a, b):
-    """Intersection-over-union of two xyxy boxes."""
     w = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
     h = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
     inter = w * h
@@ -19,7 +16,6 @@ def box_iou(a, b):
 
 
 def iou_matrix(a, b):
-    """Pairwise IoU matrix (len(a), len(b)) for xyxy box arrays."""
     a = np.asarray(a, float).reshape(-1, 4)
     b = np.asarray(b, float).reshape(-1, 4)
     if not len(a) or not len(b):
@@ -35,7 +31,6 @@ def iou_matrix(a, b):
 
 
 def triangulate(P1, p1, P2, p2):
-    """DLT triangulation from two projection matrices and lens-corrected pixels; None if degenerate or behind camera."""
     A = np.array([p1[0] * P1[2] - P1[0], p1[1] * P1[2] - P1[1],
                   p2[0] * P2[2] - P2[0], p2[1] * P2[2] - P2[1]])
     X = np.linalg.svd(A)[2][-1]
@@ -49,13 +44,11 @@ def triangulate(P1, p1, P2, p2):
 
 
 def reprojection_error(P, X, p):
-    """Euclidean reprojection error (pixels) of 3D world point X in projection matrix P against pixel p."""
     q = P @ np.append(X, 1.0)
     return float(np.linalg.norm(q[:2] / q[2] - p))
 
 
 def to_plane(P, point, z):
-    """Back-project a lens-corrected pixel onto horizontal plane Z = z."""
     H = P[:, [0, 1, 3]] + z * P[:, [2]] @ np.array([[0.0, 0.0, 1.0]])
     try:
         q = np.linalg.solve(H, np.array([point[0], point[1], 1.0]))
@@ -70,7 +63,6 @@ def to_plane(P, point, z):
 
 
 def tables_conflict(o1, o2, *, require_known=False):
-    """Whether two seated observations disagree on their shared table."""
     if not (o1.posture == o2.posture == "Sitting"):
         return False
     if o1.shared_table is None or o2.shared_table is None:
@@ -79,7 +71,6 @@ def tables_conflict(o1, o2, *, require_known=False):
 
 
 def cosine_two_means(X, iters=10, min_cluster=1):
-    """Cosine 2-means clustering on unit vectors X (N, D)."""
     X = np.asarray(X, float)
     if len(X) < 2 * min_cluster:
         return None, None, None

@@ -1,4 +1,3 @@
-"""Hazır kareleri kaynak hızında yayınlar; son kare ve sürümü bekleyen istemciler buradan okur."""
 import queue
 import threading
 import time
@@ -33,7 +32,6 @@ class Broadcaster:
             return self.version, self.jpeg, self.state
 
     def wait(self, after, timeout=.5):
-        """after sürümünden yeni kareyi en çok timeout sn bekler."""
         with self.cond:
             self.cond.wait_for(lambda: self.version > after or self.run.stop_event.is_set(), timeout=timeout)
             return self.version, self.jpeg, self.state

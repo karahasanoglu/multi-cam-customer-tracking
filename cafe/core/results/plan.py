@@ -1,4 +1,3 @@
-"""Kat planı geometrisi (zemin düzlemi, metre): masa çokgenleri, kasa, kuyruk alanı ve kameralar."""
 import cv2
 import numpy as np
 import pandas as pd
@@ -19,14 +18,11 @@ def _project(camera, poly, z):
 
 
 def _largest(views):
-    """[(piksel alanı, plan çokgeni)] içinden en büyük piksel alanlısı."""
     views = [v for v in views if v[1] is not None]
     return max(views, key=lambda v: v[0])[1] if views else None
 
 
 def geometry(seq, cams, sizes):
-    """{"tables": {ortak masa: [[x, y], ...]}, "counter": [...], "queue": [...], "cameras": {kamera: {"pos", "dir"}},
-    "bounds": [x0, y0, x1, y1]}; kalibrasyon yoksa None."""
     try:
         rig = load_sequence_rig(config.seq_config(seq, "cameras"), config.seq_config(seq, "tables"), seq, cams, sizes)
     except (OSError, ValueError, KeyError):
@@ -69,8 +65,6 @@ def geometry(seq, cams, sizes):
 
 
 def smooth_tracks(frames, gids, xy, half=4, max_step=1.2):
-    """Kişi başına konum yumuşatma: kare başına ardışık sıçrama max_step metreden büyükse (yanlış izdüşüm) atlanır,
-    sonra ortalı medyan ve ortalama (±half kare). frames, gids: (n,), xy: (n, 2). Dönüş: (n, 2)."""
     d = pd.DataFrame({"f": frames, "g": gids, "x": xy[:, 0], "y": xy[:, 1]})
     out = np.full_like(xy, np.nan, dtype=float)
     for _, g in d.sort_values("f").groupby("g"):

@@ -1,4 +1,3 @@
-"""Bütün ayarlar ve yollar. Yollar repo köküne göredir; başka modül kendi yolunu kurmaz."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,21 +20,17 @@ GAD_MODEL = MODELS / "gad.pt"
 
 
 def sequence_dir(seq):
-    """Kesitin kareleri ve clip_map.csv'si: dashboard klipleri cafe/dashboard/clips altında, öbürleri data altında."""
     folder = CLIPS_DIR / seq
     return folder if folder.is_dir() else DATA_DIR / seq
 
 
 def seq_config(seq, name):
-    """scenes/<mekân>/<sekans>/<name>.json. Sekans bir mekân klasöründe varsa o; yoksa mekân, sekans adının ilk
-    parçasıdır (E_k01 -> E)."""
     found = sorted(SCENES.glob(f"*/{seq}"))
     folder = found[0] if found else SCENES / seq.split("_")[0] / seq
     return folder / f"{name}.json"
 
 
 def zones_path(seq, cam):
-    """scenes/<mekân>/<sekans>/camXX/zones.json: kameranın masa, kasa, sıra, personel ve ayna bölgeleri."""
     return seq_config(seq, "zones").parent / f"cam{cam:02d}" / "zones.json"
 
 

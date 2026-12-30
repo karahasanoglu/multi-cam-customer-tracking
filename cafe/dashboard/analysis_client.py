@@ -1,4 +1,3 @@
-"""Analiz servisini başlatır ve ona istek gönderir; analiz kodunu import etmez."""
 import secrets
 import subprocess
 import sys
@@ -63,7 +62,6 @@ class AnalysisClient:
         return self._call("start", clip, ids)
 
     def request(self, name, *args):
-        """Servis hiç başlatılmadıysa "idle", çöktüyse "error" durumu."""
         if self.process is None or self.port is None:
             return {"status": "idle"}
         try:

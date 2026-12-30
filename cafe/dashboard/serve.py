@@ -1,7 +1,4 @@
-"""Dashboard servisi: arayüz, kaydedilmiş oturumlar ve analiz servisine iletilen canlı istekler.
-
-    python -m cafe.dashboard.serve [--port 8800]
-"""
+"""Dashboard servisi: arayüz, kaydedilmiş oturumlar ve analiz servisine iletilen canlı istekler."""
 import argparse
 import json
 import os
@@ -42,7 +39,6 @@ def clip_list():
 
 
 def floor_plan(clip):
-    """Kesitin kat planı (analiz başlamadan da görünsün diye)."""
     if clip["seq"] not in PLANS:
         sizes = {c: list(cv2.imread(str(frame_path(clip["seq"], c, 1))).shape[1::-1]) for c in clip["cams"]}
         PLANS[clip["seq"]] = plan.geometry(clip["seq"], clip["cams"], sizes)
@@ -50,7 +46,6 @@ def floor_plan(clip):
 
 
 def settings():
-    """Ayarlar sayfasındaki model ve takip parametreleri: [[başlık, [[ad, değer], ...]], ...]."""
     return [
         ["Models", [["Person pose", config.POSE_MODEL.stem], ["Appearance (Re-ID)", config.REID_MODEL.stem],
                     ["Group activity", config.GAD_MODEL.stem], ["Input size", f"{config.IMGSZ} px"],
@@ -67,7 +62,6 @@ def settings():
 
 
 def preview(clip, cam):
-    """Kameranın ilk karesi, küçültülmüş JPEG."""
     key = clip["seq"], cam
     if key not in PREVIEWS:
         img = cv2.imread(str(frame_path(*key, 1)), cv2.IMREAD_REDUCED_COLOR_2)
@@ -141,7 +135,6 @@ class Handler(SimpleHTTPRequestHandler):
         return self._json({"error": "not found"}, 404)
 
     def _next(self, after):
-        """4 bayt uzunluk (big endian), durum JSON'u, JPEG: görüntü ve kutular hep aynı karededir."""
         state, jpeg = ANALYSIS.next(after)
         head = json.dumps(state, ensure_ascii=False).encode("utf-8")
         try:

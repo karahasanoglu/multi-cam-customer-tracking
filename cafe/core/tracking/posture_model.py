@@ -12,7 +12,6 @@ SWITCH_FRAMES = 2
 
 
 def features(boxes, kpts, matched):
-    """boxes (T, 4) xyxy, kpts (T, 17, 3), matched (T,) -> (T, 57)."""
     boxes = boxes.astype(np.float32)
     w = np.maximum(boxes[:, 2] - boxes[:, 0], 1.0)
     h = np.maximum(boxes[:, 3] - boxes[:, 1], 1.0)
@@ -32,8 +31,6 @@ def features(boxes, kpts, matched):
 
 
 class PostureLSTM(nn.Module):
-    """LSTM ve ardından tam bağlı katmanlar: örn. hidden=64, head=(32, 16, 4) -> 64-32-16-4-2."""
-
     def __init__(self, hidden=64, layers=1, head=()):
         super().__init__()
         self.register_buffer("mean", torch.zeros(N_FEATURES))
@@ -49,7 +46,6 @@ class PostureLSTM(nn.Module):
 
     @torch.no_grad()
     def predict_last(self, windows):
-        """windows: aynı uzunlukta (N, L, 57) pencereler -> son karenin (etiket indeksi, olasılık)."""
         probs = self(windows).softmax(-1)[:, -1]
         conf, idx = probs.max(-1)
         return idx, conf
@@ -63,9 +59,6 @@ def load_model(path, device):
 
 
 class Hysteresis:
-    """Tek bir track için: etiket ancak yeni karar SWITCH_CONF'tan emin şekilde SWITCH_FRAMES kare üst üste gelirse
-    değişir."""
-
     def __init__(self):
         self.label, self.run = None, 0
 

@@ -1,5 +1,3 @@
-"""Mekân başına personel kaydı: personel görünüşüyle bir kez kaydedilir, her koşuda görünüşü uyan kimlik personel
-sayılır."""
 import json
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -45,7 +43,6 @@ def _unit(v):
 
 
 def prototypes(evidence, ids):
-    """ids: frame, camera, local_id, global_id sütunlu tablo. Dönüş {gid: {kamera: (birim vektör, örnek sayısı)}}."""
     ids = ids.dropna(subset=["global_id"])
     lookup = dict(zip(zip(ids.frame.astype(int), ids.camera.astype(int), ids.local_id.astype(int)),
                       ids.global_id.astype(int)))
@@ -62,7 +59,6 @@ def prototypes(evidence, ids):
 
 
 def run_prototypes(run):
-    """Bir çıktı klasörünün kimlik görünüşleri (evidence.npz + tracks.csv)."""
     run = Path(run)
     evidence = tracklet_ids.Evidence.load_run(run)
     tracks = pd.read_csv(run / "tracks.csv", usecols=["frame", "camera", "local_id", "global_id"])
@@ -70,7 +66,6 @@ def run_prototypes(run):
 
 
 def score(proto, person):
-    """Bir kimliğin kayıttaki bir personele benzerliği: (kameralar arası medyan kosinüs, ortak kamera sayısı)."""
     per_cam = []
     for c, (vec, _) in proto.items():
         samples = [np.asarray(s[str(c)]) for s in person["samples"] if str(c) in s]
@@ -80,13 +75,11 @@ def score(proto, person):
 
 
 def scores(protos, registry):
-    """{gid: [(personel adı, skor, kamera sayısı)]}, skor sırasıyla."""
     return {gid: sorted(((p["name"], *score(proto, p)) for p in registry["people"]), key=lambda x: -x[1])
             for gid, proto in protos.items()}
 
 
 def detect(protos, registry):
-    """Personel sayılan kimlikler: {gid: {"name", "score", "cams"}}."""
     threshold = registry.get("threshold", THRESHOLD)
     found = {}
     for gid, ranked in scores(protos, registry).items():
@@ -97,7 +90,6 @@ def detect(protos, registry):
 
 
 def register(registry, name, proto, source):
-    """Kimliğin kamera görünüşlerini `name` adlı personele örnek olarak ekler."""
     sample = {str(c): [round(float(x), 5) for x in vec] for c, (vec, _) in proto.items()}
     if not sample:
         raise ValueError(f"{source}: kimliğin hiçbir kamerada {MIN_CLEAN} temiz kırpıntısı yok")
@@ -112,14 +104,10 @@ def register(registry, name, proto, source):
 
 
 def _cells(rows, mask):
-    """(kare, kamera) kümesi."""
     return set(zip(rows.frame.to_numpy()[mask].tolist(), rows.camera.to_numpy()[mask].tolist()))
 
 
 def consolidate(rows, gid, behind, names, evidence, registry, max_conflict=0.05):
-    """Bir personelin tek kimliği olsun. rows: frame, camera, local_id (gid ile aynı sırada); gid: ortak kimlikler (0 =
-    kimliksiz); behind: satır kasa arkasında / personel bölgesinde mi; names: {personel kimliği: ad}. 1. Dönüş:
-    (yeni kimlikler, rapor)."""
     gid = np.asarray(gid).copy()
     behind = np.asarray(behind, bool)
     report = {"merged": [], "adopted": [], "dropped": []}
@@ -177,7 +165,6 @@ def consolidate(rows, gid, behind, names, evidence, registry, max_conflict=0.05)
 
 
 def zone_observations(rows, seq, size=(1920, 1080)):
-    """Çizilmiş personel bölgesinde görülen (kamera, yerel id, kare) gözlemleri."""
     areas, out = {}, set()
     for f, c, l, x1, y1, x2, y2 in zip(rows.frame, rows.camera, rows.local_id, rows.x1, rows.y1, rows.x2, rows.y2):
         c = int(c)
@@ -195,8 +182,6 @@ HEAD_M = 1.6
 
 
 def _like(evidence, c, local, frames, person):
-    """Parçanın o kameradaki temiz kırpıntılarının kayıttaki personele benzerliği; ölçülemiyorsa (az kırpıntı, kayıtta
-    o kameradan örnek yok) None."""
     embs = [_unit(e) for f, e in evidence.clean.get((int(c), int(local)), []) if int(f) in frames]
     if len(embs) < MIN_CLEAN or person is None or not any(str(int(c)) in x for x in person["samples"]):
         return None
@@ -204,8 +189,6 @@ def _like(evidence, c, local, frames, person):
 
 
 def refine(run):
-    """Personel kararını kamera parçası (kamera, yerel iz) başına doğrular ve aynadaki tespitleri atar; tracks.csv ve
-    run.json yerinde güncellenir. Dönüş: rapor."""
     run = Path(run)
     info = json.loads((run / "run.json").read_text(encoding="utf-8"))
     seq, cams = info["sequence"], info["cameras"]

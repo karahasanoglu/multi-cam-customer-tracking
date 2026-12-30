@@ -1,8 +1,3 @@
-"""Dashboard verisi: çok kameralı çıktılardan (outputs/multicam/<ad>) tarayıcı arayüzünün okuduğu dosyalar.
-
-    python -m cafe.offline.build                       # aktivitesi olan bütün çıktılar
-    python -m cafe.offline.build --runs A_s02_cam01_cam02_cam03_cam04_act
-"""
 import json
 import shutil
 import subprocess
@@ -25,7 +20,6 @@ THUMB_H = 200
 
 
 def segments(times, gap=SEGMENT_GAP):
-    """Sıralı zamanlardan [başlangıç, bitiş] aralıkları."""
     times = np.sort(np.asarray(times, float))
     if not len(times):
         return []
@@ -34,8 +28,6 @@ def segments(times, gap=SEGMENT_GAP):
 
 
 def positions_of(run, known):
-    """{kare: [[gid, x, y], ...]} zemin planında (m): kişinin kameralar arası üçgenlenen konumu (uyuşan gözlem
-    çiftlerinin medyanı), yoksa tek görüş zemin noktalarının medyanı; kişi başına sıçrama filtresi ve yumuşatma."""
     try:
         ev = Evidence.load_run(run)
     except (FileNotFoundError, OSError, ValueError, KeyError):
@@ -63,7 +55,6 @@ def positions_of(run, known):
 
 
 def clean_grid(seq, cams, times, path):
-    """Kesitin karelerinden üzerinde çizim olmayan dörtlü video."""
     writer = GridWriter(path, times)
     try:
         for f in range(1, len(times) + 1):
@@ -74,7 +65,6 @@ def clean_grid(seq, cams, times, path):
 
 
 def camera_images(out, info, sizes, middle):
-    """Kamera önizlemesi ve bölgeleri çizili ROI görüntüsü (klibin ortasındaki kareden)."""
     (out / "cams").mkdir(exist_ok=True)
     path = config.seq_config(info["sequence"], "tables")
     shared = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
@@ -97,7 +87,6 @@ def camera_images(out, info, sizes, middle):
 
 
 def person_thumbs(out, seq, rows, size):
-    """Kişinin her kamerada en büyük (kenara değmeyen) kutusundan kırpıntı: [{kamera, zaman, dosya}]."""
     (out / "people").mkdir(exist_ok=True)
     w, h = size
     thumbs = []
@@ -125,8 +114,6 @@ FRAGMENT_CONFIRMED = .1
 
 
 def fragments(known, staff):
-    """Kişi listesine girmeyecek kimlik parçaları: tek kamerada kısa süre görülüp hiçbir kişiye bağlanamamış izler
-    (örtüşmede takipçinin ayırdığı iz, kalabalık sırada kopan iz, kenardan geçen yanlış tespit)."""
     g = known[~known.global_id.isin(staff)].groupby("global_id")
     confirmed = g.status.apply(lambda s: (s == "confirmed").mean())
     span = g.time_sec.max() - g.time_sec.min()
@@ -134,7 +121,6 @@ def fragments(known, staff):
 
 
 def groups_of(periods, sittings):
-    """Masa grupları: masanın her dolu dönemi bir gruptur; büyüklüğü o dönemde aynı anda oturan en çok kişi."""
     out = []
     for r in periods[periods.durum == "dolu"].itertuples():
         s = sittings[(sittings.masa == r.masa) & (sittings.baslangic_sn < r.bitis_sn) & (sittings.bitis_sn > r.baslangic_sn)]
@@ -149,7 +135,6 @@ KINDS = {"diger": 0, "masa": 1, "kuyruk": 2}
 
 
 def boxes_of(tracks, state, staff, cams, sizes, frames):
-    """Kare sırasıyla kutular: [[kamera sırası, numara, x1, y1, x2, y2 (görüntünün 1/10000'i), durum, masa], ...]."""
     t = tracks[tracks.global_id.notna() & (tracks.global_id != 0)]
     by = {}
     for f, c, g, x1, y1, x2, y2 in zip(t.frame, t.camera, t.global_id, t.x1, t.y1, t.x2, t.y2):
@@ -161,7 +146,6 @@ def boxes_of(tracks, state, staff, cams, sizes, frames):
 
 
 def table_spots(seq, cams, sizes):
-    """Masa numarasının her kamerada yazılacağı yer: kamera sırasıyla {ortak masa: [x, y] (görüntünün 1/10000'i)}."""
     path = config.seq_config(seq, "tables")
     shared = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
     out = []
@@ -175,8 +159,6 @@ def table_spots(seq, cams, sizes):
 
 
 def build(run, out=None, video=None, extra=None):
-    """run: çıktı klasörü; out: yazılacak klasör (varsayılan outputs/dashboard/clips/<ad>); video: hazır dörtlü görüntü
-    (canlı oturum), yoksa karelerden üretilir; extra: meta.json'a eklenecek alanlar."""
     info = json.loads((run / "run.json").read_text(encoding="utf-8"))
     seq, cams = info["sequence"], info["cameras"]
     sizes = {int(c): s for c, s in json.loads((run / "evidence_meta.json").read_text(encoding="utf-8"))["sizes"].items()}
@@ -321,7 +303,6 @@ def build(run, out=None, video=None, extra=None):
 
 
 def _clean(x):
-    """İç içe yapıda NaN/inf -> None."""
     if isinstance(x, float):
         return x if np.isfinite(x) else None
     if isinstance(x, dict):
@@ -332,7 +313,6 @@ def _clean(x):
 
 
 def build_all(runs):
-    """Verilen çıktı klasörlerinden dashboard'u baştan kurar (outputs/dashboard)."""
     (OUT / "clips").mkdir(parents=True, exist_ok=True)
     for old in (OUT / "clips").iterdir():
         if old.name not in {r.name for r in runs}:
@@ -344,6 +324,5 @@ def build_all(runs):
 
 
 def build_one(run):
-    """Tek kesitin dashboard verisi; diğer kesitlere dokunmaz (canlı işleme bitince)."""
     OUT.mkdir(parents=True, exist_ok=True)
     return build(run)

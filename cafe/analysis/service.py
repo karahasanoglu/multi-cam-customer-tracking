@@ -1,9 +1,3 @@
-"""Analiz servisi: canlı oturumu yürütür, dashboard'un isteklerini yerel bağlantıdan yanıtlar.
-
-    Dashboard kendisi başlatır: python -m cafe.analysis.service
-
-Anahtar standart girdinin ilk satırından okunur, dinlenen port "READY <port>" satırıyla bildirilir. İlk bağlantı
-dashboard'un yaşam bağıdır: koptuğunda (dashboard kapandı) servis de kapanır."""
 import os
 import sys
 import threading
@@ -41,7 +35,6 @@ class Service:
         return self.live.info() if self.live else {"status": "idle"}
 
     def next(self, after):
-        """after sürümünden sonraki (durum, JPEG); yeni kare yoksa kısa süre bekler ve JPEG'siz döner."""
         live = self.live
         if live is None:
             return {"status": "idle"}, None

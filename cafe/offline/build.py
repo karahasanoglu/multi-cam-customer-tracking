@@ -1,7 +1,4 @@
-"""Takip çıktılarından dashboard verisi (outputs/dashboard/clips).
-
-    python -m cafe.offline.build --runs A_s02_cam01_cam02_cam03_cam04_demo
-"""
+"""Takip çıktılarından dashboard verisi (outputs/dashboard/clips)."""
 import argparse
 
 from cafe import config

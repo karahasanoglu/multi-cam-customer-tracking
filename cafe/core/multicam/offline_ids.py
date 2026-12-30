@@ -1,11 +1,9 @@
-"""Kesit bittikten sonra ortak kimliklerin düzeltilmesi (çevrimdışı geçiş)."""
 import pandas as pd
 
 MAX_FILL_SEC = 30.0
 
 
 def alias_map(merges):
-    """{düşen kimlik: hayatta kalan}."""
     return {int(m["dropped"]): int(m["kept"]) for m in merges}
 
 
@@ -16,8 +14,6 @@ def resolve(alias, gid):
 
 
 def apply_relabels(rows, relabels):
-    """Sıra düzeltmeleri, canlı çıktıyla aynı kuralla: (kamera, yerel ID, güncel kimlik) eşleşen ve since <= kare <
-    frame olan kutular; zincirli düzeltmeler sırasıyla uygulanır."""
     gid = rows.gid.copy()
     for r in relabels:
         hit = ((rows.camera == r["camera"]) & (rows.local_id == r["local_id"]) & (gid == r["old"])
@@ -27,13 +23,11 @@ def apply_relabels(rows, relabels):
 
 
 def _runs(values):
-    """Ardışık eşit değerlerin [başlangıç, bitiş) aralıkları."""
     starts = [0] + [i for i in range(1, len(values)) if values[i] != values[i - 1]]
     return list(zip(starts, starts[1:] + [len(values)]))
 
 
 def fill_sandwiches(rows, gid, max_frames, fixed=None):
-    """Kural 3. fixed: sıra düzeltmesiyle değişmiş kutular (doldurulmaz). Dönüş: (yeni kimlikler, doldurmalar)."""
     gid = gid.copy()
     fixed = pd.Series(False, index=rows.index) if fixed is None else fixed
     by_camera_frame = rows.groupby(["camera", "frame"]).groups
@@ -63,8 +57,6 @@ def fill_sandwiches(rows, gid, max_frames, fixed=None):
 
 
 def correct(rows, merges, relabels, fps, max_fill_sec=MAX_FILL_SEC):
-    """rows: DataFrame (frame, camera, local_id, gid = bağlandığı andaki ham kimlik). Dönüş: (düzeltilmiş kimlikler,
-    rapor)."""
     alias = alias_map(merges)
     gid = apply_relabels(rows, relabels)
     fixed = gid != rows.gid
@@ -77,7 +69,6 @@ def correct(rows, merges, relabels, fps, max_fill_sec=MAX_FILL_SEC):
 
 
 def id_changes(rows, gid):
-    """Yerel izler içindeki kimlik değişimi sayısı (karşılaştırma için)."""
     frame = pd.DataFrame({"camera": rows.camera, "local_id": rows.local_id, "frame": rows.frame, "gid": gid})
     frame = frame.sort_values(["camera", "local_id", "frame"])
     same_track = (frame.camera == frame.camera.shift()) & (frame.local_id == frame.local_id.shift())

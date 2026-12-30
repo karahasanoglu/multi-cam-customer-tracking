@@ -1,4 +1,3 @@
-"""Pencereli kimlikle biten oturumun kesin sonucu: kimlikler bütün kesitle düzeltilir, istatistik, aktivite ve video üretilir."""
 import numpy as np
 
 from cafe import config

@@ -1,4 +1,3 @@
-"""Sitting / standing per local track: the posture LSTM on the track's last WINDOW frames, then hysteresis."""
 from collections import defaultdict, deque
 
 import numpy as np
@@ -25,7 +24,6 @@ class TrackPosture:
         self.history = defaultdict(lambda: deque(maxlen=WINDOW + 1))
 
     def remap(self, merges, expired):
-        """The local tracker joined track old into new, or dropped tracks: their history and smoothing follow."""
         for old, new in merges.items():
             if self.last.get(old, -1) > self.last.get(new, -1):
                 self.last[new] = self.last[old]
@@ -49,7 +47,6 @@ class TrackPosture:
         return idx.cpu().numpy(), conf.cpu().numpy()
 
     def classify_tracks(self, frame, ids, boxes, kpts, height):
-        """(label indices, confidences) for this frame's boxes from each track's recent history."""
         groups = defaultdict(list)
         for i, (tid, box, kp) in enumerate(zip(ids, boxes, kpts)):
             history = self.history[tid]
@@ -70,8 +67,6 @@ class TrackPosture:
         return indices, confidence
 
     def smooth(self, frame, ids, indices, confidence, standing):
-        """Hysteresis per track; standing (e.g. at the counter with hidden legs) overrides the model. Returns (raw
-        label, confidence, overridden, final label) per box."""
         decisions = []
         for tid, i, conf, force in zip(ids, indices, confidence, standing):
             missing = frame - self.last.get(tid, frame - 1) - 1

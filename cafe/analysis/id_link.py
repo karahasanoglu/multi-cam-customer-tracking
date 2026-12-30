@@ -1,4 +1,3 @@
-"""Ekrandaki numaraları veren kimlik süreciyle bağlantı."""
 import multiprocessing as mp
 import queue
 import threading
@@ -20,7 +19,6 @@ class IdLink:
         self.lock, self.behind, self.process = threading.Lock(), 0, None
 
     def start(self, sizes, registered):
-        """registered: mekânın personel kaydı var mı."""
         if self.direct:
             self.view.registered = registered
         ctx = mp.get_context("spawn")
@@ -36,7 +34,6 @@ class IdLink:
         self.inbox.put(message)
 
     def close(self):
-        """Oturum bitti: kuyruğun iş parçacığı kapanır (gönderilmiş mesajlar yine de iletilir)."""
         if self.process is not None:
             self.inbox.close()
 
@@ -45,11 +42,9 @@ class IdLink:
             self.process.terminate()
 
     def numbered(self):
-        """Numaraları belli olan son kare."""
         return min(self.run.processed, self.view.frame) if self.direct else self.run.processed
 
     def fixed(self):
-        """Ekrana çizilecek numaraları kesinleşen son kare."""
         return self.view.fixed if self.direct else self.run.processed
 
     def _receive(self):

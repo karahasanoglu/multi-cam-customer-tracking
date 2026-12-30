@@ -1,4 +1,3 @@
-"""Kimlik adımı: ortak kimlikler toplanan bütün kanıtla belirlenir, personel bulunur ve birleştirilir."""
 import json
 from collections import Counter
 
@@ -11,10 +10,6 @@ from cafe.core.tracking import zones
 
 def resolve_ids(records, evidence, matcher_merges, relabels, scene_cuts, clock, seq, areas, model, cluster_cfg,
                 details, folder=None, log=print):
-    """Kimlik adımı: ortak kimlikler bütün kanıtla yeniden belirlenir (tracklet_ids; model None ise offline_ids),
-    personel bulunur (kayıt ya da kasa arkası) ve birleştirilir, personele katılmış oturan parçalar ayrılır.
-    records: (kare, kamera, yerel, ham kimlik, yerel masa, ortak masa, duruş, bölge, ham kutu). Dönüş: (her kayıt
-    için kimlik, personel kimlikleri). details güncellenir; folder verilirse qa.json yazılır."""
     raw_ids = pd.DataFrame([r[:4] for r in records], columns=["frame", "camera", "local_id", "gid"])
     staff_ids = set()
     if model:

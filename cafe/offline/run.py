@@ -1,8 +1,4 @@
-"""Çok kameralı takip: poz, ReID, yerel takip, duruş ve kameralar arası ortak kimlik; video, tracks.csv ve
-istatistikler.
-
-    python -m cafe.offline.run --seq E_k01 --cams 15 16
-"""
+"""Çok kameralı takip: poz, ReID, yerel takip, duruş ve kameralar arası ortak kimlik; video, tracks.csv ve"""
 import argparse
 from collections import deque
 from contextlib import ExitStack
@@ -27,7 +23,6 @@ from cafe.core.video import open_frames, prefetch, source_times
 
 
 def run(args):
-    """args.online: write each frame args.lag frames late as it is processed (live)."""
     cams = args.cams
     online = getattr(args, "online", False)
     target = config.OUT_DIR / "multicam" / "_".join([args.seq, *(f"cam{c:02d}" for c in cams),
@@ -85,7 +80,6 @@ def run(args):
                                if online else None)
 
                 def emit(item):
-                    """Online: one buffered frame."""
                     idx, images, entries = item
                     fixes = {(r["camera"], r["local_id"], r["old"]): r["new"] for r in matcher.relabels
                              if r["since"] <= idx < r["frame"]}
@@ -96,7 +90,6 @@ def run(args):
                 keypoints = []
                 cut_detector, scene_cuts = tracklet_ids.CutDetector(), []
                 def infer(item):
-                    """Tüm kameraların pose ve ReID'si tek toplu geçişte: {kamera: (tespitler, ReID vektörleri)}."""
                     images = item[1]
                     found = detect_many(models[0], images, config.IMGSZ, device, [areas[c] for c in cams])
                     embs = models[1].many(images, [d for d, _ in found])

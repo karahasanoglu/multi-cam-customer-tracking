@@ -7,7 +7,6 @@ from cafe import config
 
 
 def validate(data, size=None, *, legacy=False, previous=()):
-    """Validate editor input and give legacy tables their original IDs."""
     saved_size = data.get("image_size")
     if saved_size is not None:
         if (not isinstance(saved_size, list) or len(saved_size) != 2
@@ -54,7 +53,6 @@ def box_poly(box):
 
 
 def overlap(box, poly):
-    """Kutunun çokgenle kesişen alanının kutu alanına oranı."""
     area = max((box[2] - box[0]) * (box[3] - box[1]), 1.0)
     inter, _ = cv2.intersectConvexConvex(box_poly(box), poly)
     return inter / area
@@ -69,20 +67,16 @@ def center(box):
 
 
 def in_mirror(zones, box):
-    """Kutunun merkezi aynanın içindeyse tespit bir yansımadır."""
     return any(contains(p, center(box)) for p in zones.get("mirror", []))
 
 
 def behind_counter(zones, box):
-    """Kasanın arkasındaki kişi: kutusu kasaya değiyor, kasanın uzak kenarının üstüne taşıyor ve alt kenarı kasanın ön
-    kenarından çok aşağı inmiyor."""
     return any(overlap(box, p) >= config.COUNTER_MIN_OVERLAP and box[1] < p[:, 1].min()
                and box[3] <= p[:, 1].max() + config.COUNTER_BEHIND_MARGIN * (p[:, 1].max() - p[:, 1].min())
                for p in zones.get("counter", []))
 
 
 def is_staff(zones, box):
-    """Personel bölgesindeki ya da kasanın arkasındaki kişi."""
     point = center(box)
     at_table = any(table_dist(p, point) == 0 for p in zones.get("table", {}).values())
     return (any(overlap(box, p) >= config.STAFF_MIN_OVERLAP for p in zones.get("staff", []))
@@ -98,18 +92,15 @@ def at_counter(zones, box):
 
 
 def head_y(kpts):
-    """Burun, göz ve kulakların ortalama y'si; hiçbiri görünmüyorsa None."""
     v = kpts[:5, 2] >= config.KPT_CONF_THR
     return float(kpts[:5, 1][v].mean()) if v.any() else None
 
 
 def table_dist(poly, point):
-    """Noktanın masa çokgenine uzaklığı (içindeyse 0)."""
     return max(-cv2.pointPolygonTest(poly, (float(point[0]), float(point[1])), True), 0.0)
 
 
 def table_of(zones, box):
-    """Kutu merkezine en yakın masanın numarası (1'den başlar); masa TABLE_MAX_DIST'ten uzaksa None."""
     tables = zones.get("table", [])
     if not tables:
         return None
@@ -119,8 +110,6 @@ def table_of(zones, box):
 
 
 class TableState:
-    """Tek bir track'in masası."""
-
     def __init__(self, leave_frames):
         self.leave_frames = leave_frames
         self.table, self.away, self.seat, self.head = None, 0, None, None
@@ -156,8 +145,6 @@ class TableState:
 
 
 class TableOccupancy:
-    """Masada oturan biri varsa masa dolu; son kişi gittikten sonra empty_frames kare daha dolu sayılır."""
-
     def __init__(self, tables, empty_frames):
         self.empty_frames = empty_frames
         self.since = dict.fromkeys(tables, empty_frames)
@@ -189,8 +176,6 @@ def draw(img, zones, occupancy=None):
 
 
 def zone_of(area, box):
-    """'queue' when the feet (box bottom centre) are in a drawn queue zone; without one, 'counter' in front of the
-    counter."""
     if area.get("queue"):
         inside = any(contains(q, ((box[0] + box[2]) / 2, box[3])) for q in area["queue"])
         return "queue" if inside else ""
@@ -198,7 +183,6 @@ def zone_of(area, box):
 
 
 def load_sequence(seq, cams, sizes):
-    """Kesitin kamera başına bölgeleri; dosyası olmayan kamera için boş."""
     areas = {}
     for c in cams:
         path = config.zones_path(seq, c)

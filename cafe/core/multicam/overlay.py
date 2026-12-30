@@ -1,5 +1,3 @@
-"""Sunum videosu ve canlı yayın için ortak çizim: yalnız masalar (dolu kırmızı, boş yeşil, ortak masa numarasıyla) ve
-kişi kutuları."""
 import cv2
 import numpy as np
 
@@ -9,14 +7,11 @@ FULL, EMPTY = (48, 48, 220), (70, 170, 40)
 
 
 def table_polygons(area, shared, scale):
-    """{ortak masa: pane ölçeğinde çokgen}: kameranın kendi masa numaraları ortak numaraya çevrilir."""
     return {shared.get(t, t): (np.asarray(p, np.float32) * scale).astype(np.int32)
             for t, p in area.get("table", {}).items()}
 
 
 def draw_tables(pane, polygons, occupied):
-    """Masaların ortasına yalnız "M<n>" yazar (alan, kenar ve etiket kutusu çizilmez); yazının rengi doluluğu gösterir.
-    occupied: dolu ortak masalar."""
     for t, p in polygons.items():
         text = f"M{t}"
         (w, h), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, .7, 2)

@@ -1,5 +1,3 @@
-"""Canlı kimlik takibi (deneysel): kare kare çalışır; numarayı anında verir, yayın gecikmesi içinde kesinleştirir."""
-
 import joblib
 import numpy as np
 from scipy.optimize import linear_sum_assignment
@@ -53,8 +51,6 @@ UPPER, TORSO, ALL_KP = list(range(7)), [5, 6, 11, 12], list(range(17))
 
 
 def load_models(venue=None):
-    """(kamera izi modeli, kişi seçici, birleştirme kararı). venue: Cafe mekân harfi; onun modeli yoksa bütün
-    mekânlarla eğitilen."""
     name = venue if venue and (MODEL_DIR / f"camera_{venue}.joblib").is_file() else "all"
     return tuple(joblib.load(MODEL_DIR / f"{kind}_{name}.joblib") for kind in ("camera", "person", "merge"))
 
@@ -69,7 +65,6 @@ def _iou(a, b):
 
 
 def _ioa(a, b):
-    """Kesişim / küçük kutunun alanı."""
     w = min(a[2], b[2]) - max(a[0], b[0])
     h = min(a[3], b[3]) - max(a[1], b[1])
     return 0. if w <= 0 or h <= 0 else w * h / (min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1])) + 1e-9)
@@ -85,7 +80,6 @@ def _overlaps(a, b):
 
 
 def _margin(m, axis):
-    """Değerin aynı satır / sütundaki en iyi rakibine farkı."""
     z = np.where(np.isnan(m), -3., m)
     if z.shape[axis] < 2:
         return np.full(m.shape, np.nan)
@@ -100,7 +94,6 @@ def _log_odds(model, x, eps):
 
 
 class CameraTracker:
-    """Tek kameranın izleri."""
     FIELDS = ("kp", "slow", "box", "slow_box", "gallery", "gallery_n", "emb", "frame", "length", "vis", "iou", "ids")
 
     def __init__(self, model, dim):
@@ -143,7 +136,6 @@ class CameraTracker:
         self.length[t] += 1
 
     def features(self, f, box, kp, emb, vis, iou):
-        """iz x kutu x özellik (sıra eğitimdekiyle aynı olmalı)."""
         n, one = self.n, np.ones((self.n, len(box)))
         size = np.sqrt(np.maximum((box[:, 2] - box[:, 0]) * (box[:, 3] - box[:, 1]), 400))[None]
 
@@ -174,7 +166,6 @@ class CameraTracker:
         return np.stack(x, -1).astype(np.float32)
 
     def update(self, f, box, kp, emb, vis, iou):
-        """Kutuların iz numaraları."""
         if self.n > MAX_TRACKS:
             self._forget()
         k, chosen = len(box), np.full(len(box), -1)
@@ -195,7 +186,6 @@ class CameraTracker:
 
 
 class _Profile:
-    """Seçicinin bir kişi hakkında bildikleri."""
     __slots__ = ("gallery", "box", "pos", "placed", "last")
 
     def __init__(self):
@@ -203,14 +193,12 @@ class _Profile:
 
 
 class Chooser:
-    """Kutu - kişi çiftinin özellikleri ve onların belleği."""
     SIZE = 26
 
     def __init__(self, projections):
         self.projections, self.people, self.track, self.history = projections, {}, {}, {}
 
     def features(self, f, i, o, emb, agree, contra, now, cands):
-        """i: kutu; now: bu karede yerleşmiş kişi -> {kamera: kutu}; cands: aday kişiler."""
         q = o[i]
         c, local, b = int(q[ObsCol.CAM]), int(q[ObsCol.LOCAL]), q[3:7]
         proj, hist, seen = self.projections[c], self.history.get((c, local), {}), self.track.get((c, local))
@@ -304,7 +292,6 @@ class Chooser:
                 h[keep] = h.get(keep, 0) + h.pop(drop)
 
     def exchange(self, x, y, c):
-        """x ve y'nin c kamerasındaki görüntüsü yer değiştirir."""
         if x not in self.people or y not in self.people:
             return
         for name in ("gallery", "box"):
@@ -331,8 +318,6 @@ def _swap(a, b, key):
 
 
 class Ledger:
-    """Numara çiftlerinin görüldükleri andan beri biriken kanıtı; öğrenilmiş karar "ikisi aynı kişi" diyorsa numaralar
-    birleşir."""
     SIZE = MAX_PEOPLE + 60
     AGREE, CONTRA, TOGETHER = 0, 1, 2
 
@@ -398,7 +383,6 @@ class Ledger:
                 self.looks[a, c[i]] += 1
 
     def features(self, f, numbers):
-        """Karede görülen numaraların bütün numaralarla çiftleri (özellik sırası eğitimdekiyle aynı olmalı)."""
         g = np.array(sorted(self.slot))
         k = np.array([self.slot[x] for x in g])
         old = np.flatnonzero(self.count[k] >= 5)
@@ -441,8 +425,6 @@ class _Person:
 
 
 class People:
-    """Bütün kameraların kutularını kalıcı kişilere atar."""
-
     def __init__(self, cams, projections, model, judge=None):
         self.cams, self.projections, self.model, self.judge = list(cams), projections, model, judge
         self.met = {}
@@ -528,7 +510,6 @@ class People:
         return out - np.where(age > P["lost_sec"], P["lost_penalty"], 0)[None]
 
     def _choose(self, o, emb, cams, tracks, people, fresh, agree, contra):
-        """Öğrenilmiş seçicinin log-oranları."""
         n, st = len(o), self.chooser
         now, held = {}, {}
         for i in range(n):
@@ -550,7 +531,6 @@ class People:
         return out
 
     def update(self, t, o, emb, ia, ib, result, weight, xy):
-        """o: OBS_COLS satırları (LOCAL: kamera izi); ia, ib: çift kanıtının kutu sıraları."""
         self.f += 1
         n = len(o)
         if not n:
@@ -656,8 +636,6 @@ class People:
         return out
 
     def _keep_number(self, cams, tracks, out):
-        """Bir kişinin izleri birkaç kare içinde bütün kameralarda aynı yeni numaraya geçtiyse kişi değişmemiştir: iki
-        numara birleşir ve eskisi kalır."""
         live, moved = set(out.tolist()), {}
         for key, g in zip(zip(cams, tracks), out.tolist()):
             old = next((h for f, h in self.held.get(key, ()) if self.f - f <= TAKE_FRAMES), g)
@@ -682,7 +660,6 @@ class People:
             self._join(old, g, out)
 
     def _replaced(self, old, new, cams, tracks, out):
-        """Yeni numara doğarken eski numara başka yere sıçramış ve bu, ayrılanın yerine gelen başka biri olabilir mi."""
         distance, alike = self._leap(old, new)
         if distance is None or distance <= LEAP:
             return False
@@ -697,8 +674,6 @@ class People:
         return not before or any(2 * sum(g == old.id for g in h) <= len(h) for h in before)
 
     def _same_spot(self, cam, out, tracks):
-        """Uzun süre aynı yerde duran ve hiçbir kamerada birlikte görünmeyen iki numara aynı kişidir: aynı sandalyede
-        iki kişi oturamaz. 3B kanıtın bir kamerada yanıldığı yerler içindir."""
         numbers = sorted(set(out.tolist()))
         views = {g: set(cam[out == g].tolist()) for g in numbers}
         for i, a in enumerate(numbers):
@@ -729,7 +704,6 @@ class People:
             self.near = {k: v for k, v in self.near.items() if v[-1][0] > self.f - SPOT_WINDOW}
 
     def _tables(self, live):
-        """Son karelerden: numara -> kameralar, (numara, kamera) -> oturduğu masa, (numara, kamera) -> [(orta x, en)]."""
         seen, where, views, table = {}, {}, {}, {}
         for frame in self.seats:
             for c, g, t, x, w in frame:
@@ -746,9 +720,6 @@ class People:
         return views, table, where
 
     def _wrong_table(self, cam, who):
-        """Bir numara bu kamerada başka masada, öteki kameraların en az ikisinde kendi masasındaysa ve bu masanın öteki
-        kameralardaki bir oturanı burada yoksa (ya da onun masasındaysa) ikisinin bu kameradaki görüntüsü yer
-        değiştirir."""
         if len(self.seats) < TABLE_FRAMES:
             return
         views, table, where = self._tables({x.id for x in who})
@@ -779,7 +750,6 @@ class People:
                 return
 
     def _same_table(self, o, cam, out, tracks):
-        """Aynı masadakiler her kamerada aynı kişilerdir."""
         self.seats.append([(int(c), int(g), int(t), (a + b) / 2, max(b - a, 20.)) for c, g, t, a, b in
                            zip(cam, out, o[:, ObsCol.TABLE], o[:, ObsCol.X1], o[:, ObsCol.X2])])
         del self.seats[:-TABLE_WINDOW]
@@ -833,8 +803,6 @@ class People:
                 self._join(a, b, out)
 
     def _lend(self, a, b, c, cam, out, tracks):
-        """b başka birinin numarası ve c kamerasında a'nın kutusuna kaymış: yalnız bu kutu a'ya geçer, b'nin
-        görünüşleri kalır."""
         for i in np.flatnonzero((out == b) & (cam == c)):
             out[i] = a
             scores = self.memory.get((c, tracks[i]), ({},))[0]
@@ -847,7 +815,6 @@ class People:
         self.seats = [[(e, a if e == c and g == b else g, *rest) for e, g, *rest in f] for f in self.seats]
 
     def _seat_gap(self, x, c, places):
-        """Kişinin yerinin c kamerasındaki izdüşümü ile oradaki kutunun yatay farkı (kutu eni cinsinden)."""
         if x.pos is None:
             return None
         h = self.projections[c] @ np.array([*x.pos, 1., 1.])
@@ -856,7 +823,6 @@ class People:
         return float(np.median([abs(h[0] / h[2] - m) / w for m, w in places]))
 
     def _births(self, t, cam, vis, who, pairs):
-        """Yeni kişiler; 3B'de uyuşan kutular tek kişi olarak başlar."""
         n = len(who)
         for i in np.argsort(-vis):
             if who[i] is not None:
@@ -932,7 +898,6 @@ class People:
         return self.slot[g]
 
     def _meet(self, o, cam, who):
-        """Aynı kamerada üst üste binen kişileri not eder: numaralar en çok bu anlarda karışır."""
         self.traded = []
         if self.warming:
             return
@@ -949,8 +914,6 @@ class People:
             self.met = {key: v for key, v in self.met.items() if self.f - v[-1][0] <= REPAIR_BACK}
 
     def _exchange(self, cam, who, pairs):
-        """Biriken 3B kanıt bir kameradaki görüntünün başka kişiye ait olduğunu açıkça gösteriyorsa iki kişinin o
-        kameradaki görüntüleri yer değiştirir."""
         u, index = self.views, np.array([self.cams.index(c) for c in cam])
         k = np.array([self._slot(x.id) for x in who])
         limit = P["exchange_warm"] if self.warming else P["exchange"]
@@ -977,7 +940,6 @@ class People:
             return
 
     def _trade(self, x, y, c, cam, who, k, checked=False):
-        """x ve y'nin c sıralı kameradaki görüntüleri yer değiştirir."""
         u, cc = self.views, self.cams[c]
         if not checked and any(self.fixed.get((c, g.id), 0) > self.f for g in (x, y)):
             for g in (x, y):
@@ -1007,7 +969,6 @@ class People:
                 k[i] = self._slot(who[i].id)
 
     def _note(self, o, emb, cams, tracks, ia, ib, good, xy):
-        """Denetimin kullanacağı son görünüşler ve üçgenlenen yerler."""
         keys = list(zip(cams, tracks))
         for i, key in enumerate(keys):
             self.clarity[key] = .9 * self.clarity.get(key, o[i, ObsCol.VIS]) + .1 * o[i, ObsCol.VIS]
@@ -1023,7 +984,6 @@ class People:
             self.clarity = {k: v for k, v in self.clarity.items() if k in self.looks_of or k in keys}
 
     def _check_cameras(self, cam, who, keys):
-        """Her kameradaki numaralar topluca denetlenir."""
         tracks = {}
         for key, x in zip(keys, who):
             tracks.setdefault(x.id, {})[key[0]] = key
@@ -1078,8 +1038,6 @@ class People:
         self.votes = votes
 
     def _clear_mistakes(self, c, tracks, look):
-        """c kamerasında açık görünen ama kendi numarasına değil, burada kapalı bir kutuya yapışmış başka numaraya
-        benzeyenler: [(numara, doğrusu)] (B_s01: sırada mavi tişörtlü adam 3 yerine 2 olmuştu)."""
         found = []
         for x, v in tracks.items():
             if c not in v or (x, c) not in look or self.clarity.get(v[c], 0.) < CLEAR_SEEN:
@@ -1099,7 +1057,6 @@ class People:
         return found
 
     def _reassign(self, c, tracks, look, place, lone):
-        """c kamerasının en iyi toplu ataması, değişen zincirler olarak: [(numaralar, {numara: yeni numara}, kazanç)]."""
         ids = list(tracks)
         mine = [g for g in ids if (g, c) in look and len(self.looks_of[tracks[g][c]]) >= CHECK_MIN]
         if not mine:
@@ -1151,8 +1108,6 @@ class People:
         return chains
 
     def _shift(self, c, chain, to, closed, tracks, cam, who):
-        """Zincirdeki her numaranın c kamerasındaki görüntüsü `to` numarasına geçer; yayınlanmamış karelere de
-        uygulanır."""
         i, first, before = self.cams.index(c), chain[0], len(self.traded)
         k = np.array([self._slot(x.id) for x in who])
         for g in [to[g] for g in (chain[:-1] if closed else chain)]:
@@ -1171,7 +1126,6 @@ class People:
                 self.retired.append((to[first], first))
 
     def _keep_looks(self, o, emb, cams, who):
-        """Her numaranın her kameradaki net görünüşü: bütün geçmişi ve son 15 karesi."""
         for i in np.flatnonzero((o[:, ObsCol.VIS] > .6) & (o[:, ObsCol.IOU] < .4)):
             h = self.past.setdefault((who[i].id, int(cams[i])), [0, 0., []])
             h[0], h[1] = h[0] + 1, h[1] + emb[i]
@@ -1181,7 +1135,6 @@ class People:
             self.past = {k: h for k, h in self.past.items() if k[0] in self.people}
 
     def _now_like(self, number, seen_in, old):
-        """Numaranın şu anki net görünüşünün eski görünüşlere (kamera -> birim vektör) benzerliği; bilinmiyorsa None."""
         found = []
         for c in seen_in:
             recent = [e for f, e in self.past.get((number, c), (0, 0., ()))[2] if f > self.f - 20]
@@ -1192,8 +1145,6 @@ class People:
         return float(np.mean(found)) if found else None
 
     def _free_stuck(self, cam, cams, who, boxes):
-        """Eski numara yalnız bir kamerada, eski sahibine benzemeyen birinde kalmış; eski sahibi ise öteki kameralarda
-        yeni bir numarayla dolaşıyorsa ikisi numaralarını değiştirir (B_s01: 2 baristada kalmış, kadın 33 olmuştu)."""
         live = {}
         for c, x in zip(cams, who):
             live.setdefault(x.id, set()).add(int(c))
@@ -1231,7 +1182,6 @@ class People:
                 return
 
     def _give_back(self, y, cam, cams, who, boxes, k):
-        """Eski numaranın takılı kaldığı kişi şimdi y numarasını taşıyor."""
         live = {g.id: g for g in who}
         for i in [i for i, g in enumerate(who) if g is y]:
             c = int(cams[i])
@@ -1248,7 +1198,6 @@ class People:
             self.fixed[self.cams.index(c), own.id] = self.f + CHECK_KEEP
 
     def _retire(self, out):
-        """Yalnız bir kamerada, yanlışlıkla açılmış numara asıl numarayla birleşir."""
         for keep, drop in self.retired:
             if keep in self.people and drop in self.people and not (out == drop).any():
                 self.shown[keep] = max(self.shown.get(keep, 0), self.shown.get(drop, 0) + 1)
@@ -1256,7 +1205,6 @@ class People:
         self.retired = []
 
     def _merge(self, t, cams, tracks, emb, pairs, groups, out):
-        """Aynı kişinin iki numarası: 3B'de sürekli uyuşanlar ve kaybolmuş birine çok benzeyen yeni numaralar."""
         numbers = list(groups)
         for k in self.close:
             self.close[k] *= P["merge_decay"]
@@ -1293,7 +1241,6 @@ class People:
                 self._join(keep, drop, out)
 
     def _jumped(self, old, new, emb, cams, groups):
-        """Eski numara, yeni numara doğduğunda bir anda başka yere geçmiş ve oradaki kişi eski sahibine benzemiyor mu."""
         distance, alike = self._leap(old, new)
         if distance is not None and distance > LEAP and alike is not None and alike < LEAP_LOOK:
             return True
@@ -1310,8 +1257,6 @@ class People:
 
     @staticmethod
     def _leap(old, new):
-        """Yeni numara doğduğunda eski numaranın bir anda kaç metre öteye geçtiği ve yeni numaradaki kişinin, eski
-        numaranın doğumdan önceki görünüşüne benzerliği."""
         if not new.path:
             return None, None
         born, place = new.path[0]
@@ -1324,7 +1269,6 @@ class People:
         return float(np.hypot(*(before[-1][1] - place))), float(np.mean(s)) if s else None
 
     def _strangers(self, first, second, learned):
-        """Birleştirme şimdilik yapılmasın mı: biri ayrılırken gelen yeni kişi onun numarasıyla birleşmesin."""
         old, new = self.people[min(first, second)], self.people[max(first, second)]
         distance, alike = self._leap(old, new)
         if distance is None or distance <= LEAP:
@@ -1332,8 +1276,6 @@ class People:
         return new.n < LEAP_WAIT if alike is None else learned and alike < LEAP_LOOK
 
     def _hand_over(self, old, new, cams, tracks, groups, out):
-        """Eski numaranın bu karedeki görüntüleri yeni kişiye geçer; eski kişi son bilinen yerinde ve görünüşünde
-        kalır."""
         x, y, st = self.people[old], self.people[new], self.chooser
         for i in groups.get(old, []):
             c, key = cams[i], (cams[i], tracks[i])
@@ -1381,7 +1323,6 @@ class People:
         self.approved = approved
 
     def _join(self, first, second, out):
-        """İki numarayı birleştirir; daha çok kutuda görünen numara kalır."""
         if tuple(sorted((first, second))) in self.apart:
             return
         keep, drop = (second, first) if self.shown.get(second, 0) > self.shown.get(first, 0) else (first, second)
@@ -1419,7 +1360,6 @@ class People:
 
     @staticmethod
     def _alike(x, y):
-        """Aynı kameralardaki görünüş benzerliği (yeterli net kare yoksa None)."""
         s = [float(np.mean(np.stack(x.gallery[c]) @ np.stack(y.gallery[c]).T)) for c in x.gallery
              if c in y.gallery and min(len(x.gallery[c]), len(y.gallery[c])) >= P["gallery_min"]]
         return float(np.mean(s)) if s else None
@@ -1431,7 +1371,6 @@ class People:
                 del store[k]
 
     def _forget(self):
-        """Uzun çalışmada en eski görülen kişiler ve artık görülmeyen izler unutulur."""
         for x in sorted(self.people.values(), key=lambda x: x.t)[:MAX_PEOPLE // 4]:
             self._drop(x.id)
             self.slot.pop(x.id, None)
@@ -1444,8 +1383,6 @@ class People:
 
 
 class Hold:
-    """Bir izin ekrandaki numarası, yenisi HOLD görünür kare ısrar etmeden değişmez."""
-
     def __init__(self, resolve):
         self.resolve, self.shown, self.want = resolve, {}, {}
 
@@ -1474,9 +1411,6 @@ class Hold:
 
 
 class Delay:
-    """Yayın LOOK kare geriden geldiği için bir karenin numarası, kendisinden LOOK kare sonrasına kadar olan takip
-    çıktısıyla seçilir."""
-
     def __init__(self, resolve):
         self.redrawn = {}
         self.resolve, self.frames, self.shown, self.done = resolve, [], {}, 0
@@ -1489,8 +1423,6 @@ class Delay:
         self.frames.append((frame, key, np.array(numbers, int), key[ia], key[ib], w, clear, seen))
 
     def repair(self, frame, o, numbers, traded):
-        """Takip, iki kişinin bir kamerada karışmış olduğunu anlayıp numaralarını değiştirdiyse, en çok örtüştükleri
-        kareden bu yana henüz yayınlanmamış karelerde de değiştirir: yanlış numara ekrana hiç çıkmaz."""
         for x, y, c, age in traded:
             tracks = {int(numbers[i]): c * 10 ** 8 + int(o[i, ObsCol.LOCAL])
                       for i in np.flatnonzero(o[:, ObsCol.CAM] == c) if int(numbers[i]) in (x, y)}
@@ -1518,7 +1450,6 @@ class Delay:
                     given[i] = a
 
     def redraw(self, wrong):
-        """Açık görünen kutuda x yazıyor ama kişi y (People._clear_mistakes)."""
         self.redrawn = {k: g for k, g in self.redrawn.items() if k[0] > self.done}
         for (c, track), x, y, nobody, missing in wrong:
             for past, key, given, *_ in self.frames:
@@ -1547,7 +1478,6 @@ class Delay:
                         shown.add(g)
 
     def take(self, last, end=False):
-        """Numarası artık kesinleşen kareler: [(kare, numaralar)]. last: takip edilen son kare."""
         out = []
         for frame, key, *_ in list(self.frames):
             if frame <= self.done:
@@ -1606,7 +1536,6 @@ class Delay:
         return out
 
     def _hide_ghosts(self, frame, key, out, window, tracks, number):
-        """tracks, number: penceredeki izler ve seçilen numaraları. Dönüş: kanıtı yetmeyen numaraların yerine 0."""
         self.trusted = {self.resolve(g) for g in self.trusted}
         unsure = set(out.tolist()) - self.trusted
         if not unsure:
@@ -1636,8 +1565,6 @@ class Delay:
 
 
 class LivePeople:
-    """Kare kare çalışan bütün. update -> (anlık, kesin), ikisi de [(kare, numaralar)]."""
-
     def __init__(self, cams, projections, models):
         self.cams = list(cams)
         self.camera_model, person_model, judge = models
@@ -1652,7 +1579,6 @@ class LivePeople:
         return g
 
     def _prepare(self, frame, obs, kpts, emb, rows):
-        """Kamera izleri ve çift kanıtının kutu sıraları."""
         o = np.array(obs, float).reshape(-1, len(ObsCol))
         kp = np.asarray(kpts, np.float32)
         emb = np.asarray(emb, np.float32)
@@ -1680,7 +1606,6 @@ class LivePeople:
         return quick, self.delay.take(frame)
 
     def flush(self):
-        """Kesit bitti: bekleyen kareler."""
         quick = self._start() if self.buffer else []
         return quick, self.delay.take(0, end=True)
 
@@ -1694,7 +1619,6 @@ class LivePeople:
         return self.hold(o, numbers)
 
     def _start(self):
-        """Açılış karelerini birlikte çözer."""
         frames, start, span = self.buffer, self.buffer[0][1], self.buffer[-1][1] - self.buffer[0][1]
         self.people.warming = True
         found = []
