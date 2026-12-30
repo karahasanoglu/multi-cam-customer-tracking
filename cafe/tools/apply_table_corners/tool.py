@@ -1,0 +1,28 @@
+"""Masa köşe dosyasını (cafe/tools/table_tool/) kameraların zones.json dosyalarına yazar."""
+import argparse
+import json
+
+from cafe import config
+from cafe.core.tracking.zones import validate
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--seq", required=True)
+    a = p.parse_args()
+    corners = json.loads((config.seq_config(a.seq, "table_corners")).read_text(encoding="utf-8"))
+    mapping = {"note": f"Kamera başına masa numarası -> ortak masa numarası. Masalar table_corners.json "
+                       "dosyasından çizildiği için numaralar her kamerada ortaktır."}
+    for cam in corners["cameras"]:
+        path = config.zones_path(a.seq, cam)
+        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"frame": 0, "done": True, "zones": []}
+        tables = [{"type": "table", "id": int(gid), "points": [[round(x), round(y)] for x, y in views[str(cam)]["corners"]]}
+                  for gid, views in sorted(corners["tables"].items(), key=lambda kv: int(kv[0]))
+                  if len(views.get(str(cam), {}).get("corners", [])) == 4]
+        data["zones"] = tables + [z for z in data["zones"] if z["type"] != "table"]
+        validate(data, legacy=True)
+        path.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+        mapping[str(cam)] = {str(t["id"]): t["id"] for t in tables}
+        print(f"cam{cam}: masalar {[t['id'] for t in tables]}")
+    (config.seq_config(a.seq, "tables")).write_text(json.dumps(mapping, indent=1, ensure_ascii=False),
+                                                          encoding="utf-8")

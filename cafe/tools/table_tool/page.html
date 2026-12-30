@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Masa Köşeleri</title>
+<style>
+  :root { --bg:#15171c; --panel:#1d2027; --panel2:#252933; --line:#323745; --text:#e6e8ee; --muted:#8a90a0;
+          --accent:#4f8cff; --ok:#3fb97a; --warn:#e0a43a; --sel:#ffcc00; }
+  * { box-sizing: border-box; }
+  body { margin:0; height:100vh; display:grid; grid-template-columns:1fr 300px; grid-template-rows:48px 1fr;
+         background:var(--bg); color:var(--text); font:13px/1.4 "Segoe UI", system-ui, sans-serif; overflow:hidden; }
+  header { grid-column:1/3; display:flex; align-items:center; gap:8px; padding:0 12px; background:var(--panel);
+           border-bottom:1px solid var(--line); }
+  header h1 { font-size:14px; margin:0 10px 0 0; font-weight:600; }
+  .spacer { flex:1; }
+  button { padding:5px 10px; border:1px solid var(--line); border-radius:6px; background:var(--panel2); color:var(--text);
+           cursor:pointer; font:inherit; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); border-color:var(--accent); }
+  #status { color:var(--muted); min-width:140px; text-align:right; }
+  #status.ok { color:var(--ok); } #status.err { color:#ff6b6b; }
+  #grid { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; gap:4px; padding:4px; min-height:0; }
+  .pane { position:relative; background:#000; border:2px solid transparent; border-radius:4px; overflow:hidden; min-height:0; }
+  .pane.hover { border-color:#3a4256; }
+  .pane canvas { position:absolute; inset:0; width:100%; height:100%; cursor:crosshair; }
+  .bar { position:absolute; left:6px; right:6px; bottom:6px; display:flex; align-items:center; gap:6px; padding:4px 8px;
+         background:rgba(21,23,28,.85); border:1px solid var(--line); border-radius:6px; font-size:12px; }
+  .bar b { min-width:44px; } .bar .fl { color:var(--muted); flex:1; }
+  .bar button { padding:2px 7px; font-size:12px; }
+  .bar input { width:56px; background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:4px;
+               padding:2px 4px; font:inherit; }
+  aside { background:var(--panel); border-left:1px solid var(--line); overflow-y:auto; padding:10px; display:flex;
+          flex-direction:column; gap:12px; }
+  h2 { font-size:11px; margin:0 0 6px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; font-weight:600; }
+  .row { display:flex; align-items:center; gap:6px; padding:6px 8px; border:1px solid var(--line); border-radius:6px;
+         cursor:pointer; margin-bottom:4px; }
+  .row.sel { border-color:var(--sel); background:var(--panel2); }
+  .row span.n { width:58px; font-weight:600; }
+  .chip { font-size:11px; padding:1px 5px; border-radius:4px; background:#2c313d; color:var(--muted); }
+  .chip.full { background:#1f4d36; color:#9de3bf; } .chip.part { background:#5a4413; color:#ffd88a; }
+  .box { border:1px solid var(--line); border-radius:6px; padding:8px; display:flex; flex-direction:column; gap:6px; }
+  .box select, .box input { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:4px;
+                            padding:3px 5px; font:inherit; }
+  .line { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .help { color:var(--muted); display:grid; grid-template-columns:auto 1fr; gap:2px 10px; font-size:12px; }
+  kbd { font:11px Consolas, monospace; color:#c9cdd8; }
+  label.cb { display:flex; gap:6px; align-items:center; color:var(--muted); }
+  .muted { color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Masa Köşeleri · <span id="seq"></span></h1>
+  <button id="bestAll" title="Seçili masanın her kamerada en az kapandığı kare (C)">Seçili masa için en net kareler</button>
+  <button id="emptyAll" title="Her kamerada masaların toplamda en az kapandığı kare">Hepsi: en boş kare</button>
+  <button id="bgAll" title="Medyan arka plan (kişiler çoğunlukla silinmiş)">Hepsi: arka plan</button>
+  <label class="cb"><input type="checkbox" id="showBoxes"> kişi kutuları</label>
+  <div class="spacer"></div>
+  <span id="status"></span>
+  <button class="primary" id="save">Kaydet (S)</button>
+</header>
+<div id="grid"></div>
+<aside>
+  <div>
+    <h2>Ortak masalar</h2>
+    <div id="list"></div>
+    <button id="add">+ Yeni masa (N)</button>
+  </div>
+  <div class="box" id="selBox">
+    <h2 id="selTitle">Seçili masa</h2>
+    <div class="line">
+      <select id="moveCam"></select> kamerasındaki köşeleri
+      <input id="moveTo" type="number" min="1" style="width:56px"> numaralı masaya
+      <button id="move">taşı / değiştir</button>
+    </div>
+    <div class="muted">Hedef masanın o kameradaki köşeleri varsa yer değiştirir. Masa numaralarını kameralar arasında
+      eşlemek için.</div>
+    <div class="line"><button id="del">Masayı tamamen sil</button></div>
+  </div>
+  <div>
+    <h2>Kısayollar (fare hangi kameradaysa)</h2>
+    <div class="help">
+      <kbd>Tık</kbd><span>seçili masaya köşe ekle (4 köşe)</span>
+      <kbd>Sürükle</kbd><span>köşeyi taşı</span>
+      <kbd>Tık (masa içi)</kbd><span>o masayı seç</span>
+      <kbd>Sağ tık sürükle</kbd><span>kaydır</span>
+      <kbd>Tekerlek</kbd><span>yakınlaştır</span>
+      <kbd>R</kbd><span>köşe 1'i sonraki köşeye kaydır</span>
+      <kbd>M</kbd><span>köşe yönünü ters çevir (1 sabit)</span>
+      <kbd>Del</kbd><span>bu kameradaki köşeleri sil</span>
+      <kbd>A / D</kbd><span>kare −1 / +1 (Shift: 10)</span>
+      <kbd>B / E</kbd><span>arka plan / en boş kare</span>
+      <kbd>C</kbd><span>seçili masa için en net kareler</span>
+      <kbd>F</kbd><span>sığdır (çift tık da)</span>
+      <kbd>N</kbd><span>yeni masa</span>
+      <kbd>Ctrl+Z</kbd><span>geri al</span>
+      <kbd>S</kbd><span>kaydet</span>
+    </div>
+  </div>
+  <div class="muted">Köşe 1 kırmızı, büyük daire. Aynı ortak masada köşe 1 ve sıra (1→2→3→4) her kamerada aynı fiziksel
+    köşeler olmalı. Masa üstünün köşelerini işaretleyin (zemin değil).</div>
+</aside>
+<script>
+let S, tables, selected = null, hoverCam = null, dirty = false;
+const panes = {}, history = [], imgCache = new Map();
+
+const $ = id => document.getElementById(id);
+const key = gid => String(gid);
+const sortedIds = () => Object.keys(tables).sort((a, b) => +a - +b);
+
+function setStatus(text, cls = "") { $("status").textContent = text; $("status").className = cls; }
+function markDirty() { dirty = true; setStatus("Kaydedilmedi"); renderList(); drawAll(); }
+function snapshot() { history.push(JSON.stringify(tables)); if (history.length > 200) history.shift(); }
+function view(gid, cam) { return tables[gid] && tables[gid][cam]; }
+function corners(gid, cam) { const v = view(gid, cam); return v ? v.corners : []; }
+function ensure(gid, cam) {
+  tables[gid] = tables[gid] || {};
+  tables[gid][cam] = tables[gid][cam] || {frame: panes[cam].frame, corners: []};
+  return tables[gid][cam];
+}
+
+function polyArea(p) { let a = 0; for (let i = 0; i < p.length; i++) { const [x1, y1] = p[i], [x2, y2] = p[(i + 1) % p.length]; a += x1 * y2 - x2 * y1; } return Math.abs(a) / 2; }
+function clip(poly, [x1, y1, x2, y2]) {
+  const edges = [[p => p[0] >= x1, (a, b) => [x1, a[1] + (b[1] - a[1]) * (x1 - a[0]) / (b[0] - a[0])]],
+                 [p => p[0] <= x2, (a, b) => [x2, a[1] + (b[1] - a[1]) * (x2 - a[0]) / (b[0] - a[0])]],
+                 [p => p[1] >= y1, (a, b) => [a[0] + (b[0] - a[0]) * (y1 - a[1]) / (b[1] - a[1]), y1]],
+                 [p => p[1] <= y2, (a, b) => [a[0] + (b[0] - a[0]) * (y2 - a[1]) / (b[1] - a[1]), y2]]];
+  let out = poly;
+  for (const [inside, cut] of edges) {
+    const input = out; out = [];
+    for (let i = 0; i < input.length; i++) {
+      const cur = input[i], prev = input[(i + input.length - 1) % input.length];
+      if (inside(cur)) { if (!inside(prev)) out.push(cut(prev, cur)); out.push(cur); }
+      else if (inside(prev)) out.push(cut(prev, cur));
+    }
+    if (!out.length) break;
+  }
+  return out;
+}
+function inPoly([x, y], p) {
+  let c = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++)
+    if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c;
+  return c;
+}
+function occlusion(poly, boxes) {
+  if (poly.length !== 4) return 0;
+  const area = Math.max(polyArea(poly), 1);
+  let hidden = 0, covered = 0;
+  for (const c of poly) if (boxes.some(b => c[0] >= b[0] - 4 && c[0] <= b[2] + 4 && c[1] >= b[1] - 4 && c[1] <= b[3] + 4)) hidden++;
+  for (const b of boxes) { const q = clip(poly, b); if (q.length > 2) covered += polyArea(q); }
+  return hidden + Math.min(1, covered / area);
+}
+function candidateFrames(cam) {
+  const keys = Object.keys(S.boxes[cam] || {}).map(Number);
+  if (!keys.length) return [];
+  const first = Math.min(...keys), out = [];
+  for (let f = first; f <= S.frames[cam]; f++) out.push(f);
+  return out;
+}
+function bestFrame(cam, polys) {
+  let best = null;
+  for (const f of candidateFrames(cam)) {
+    const boxes = S.boxes[cam][f] || [];
+    const s = polys.reduce((t, p) => t + occlusion(p, boxes), 0);
+    if (!best || s < best[0] - 1e-9) best = [s, f];
+  }
+  return best ? best[1] : 0;
+}
+
+function makePane(cam) {
+  const el = document.createElement("div"); el.className = "pane";
+  el.innerHTML = `<canvas></canvas><div class="bar"><b>cam${cam}</b><span class="fl"></span>
+    <button data-a="bg" title="Medyan arka plan (B)">arka plan</button>
+    <button data-a="empty" title="Masaların en az kapandığı kare (E)">en boş</button>
+    <button data-a="-1">◀</button><input type="number" min="0" max="${S.frames[cam]}"><button data-a="1">▶</button></div>`;
+  $("grid").appendChild(el);
+  const p = {cam, el, cv: el.querySelector("canvas"), frame: 0, scale: 1, ox: 0, oy: 0, img: null, drag: null, pan: null};
+  p.ctx = p.cv.getContext("2d");
+  panes[cam] = p;
+  el.querySelectorAll("button").forEach(b => b.onclick = () => {
+    const a = b.dataset.a;
+    if (a === "bg") setFrame(cam, 0); else if (a === "empty") setFrame(cam, emptiest(cam)); else setFrame(cam, p.frame + +a);
+  });
+  el.querySelector("input").onchange = e => setFrame(cam, +e.target.value);
+  el.onmouseenter = () => { hoverCam = cam; document.querySelectorAll(".pane").forEach(x => x.classList.toggle("hover", x === el)); };
+  const cv = p.cv;
+  cv.oncontextmenu = e => e.preventDefault();
+  cv.ondblclick = () => fit(cam);
+  cv.onwheel = e => {
+    e.preventDefault();
+    const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    const k = Math.pow(1.15, -Math.sign(e.deltaY));
+    p.ox = mx - (mx - p.ox) * k; p.oy = my - (my - p.oy) * k; p.scale *= k; draw(cam);
+  };
+  cv.onmousedown = e => onDown(p, e);
+  window.addEventListener("mousemove", e => onMove(p, e));
+  window.addEventListener("mouseup", () => { p.drag = null; p.pan = null; });
+  new ResizeObserver(() => { resize(cam); }).observe(el);
+}
+function toImage(p, e) { const r = p.cv.getBoundingClientRect(); return [(e.clientX - r.left - p.ox) / p.scale, (e.clientY - r.top - p.oy) / p.scale]; }
+function clampPt(cam, [x, y]) { const [w, h] = S.sizes[cam]; return [Math.round(Math.min(w - 1, Math.max(0, x)) * 10) / 10, Math.round(Math.min(h - 1, Math.max(0, y)) * 10) / 10]; }
+function onDown(p, e) {
+  if (e.button === 2) { p.pan = [e.clientX, e.clientY, p.ox, p.oy]; return; }
+  if (e.button !== 0) return;
+  const pt = toImage(p, e), cam = p.cam, tol = 10 / p.scale;
+  let hit = null;
+  for (const gid of [selected, ...sortedIds().filter(g => g !== selected)]) {
+    if (gid === null) continue;
+    corners(gid, cam).forEach((c, i) => {
+      const d = Math.hypot(c[0] - pt[0], c[1] - pt[1]);
+      if (d <= tol && (!hit || d < hit.d)) hit = {gid, i, d};
+    });
+    if (hit && hit.gid === selected) break;
+  }
+  if (hit) { select(hit.gid); p.drag = {gid: hit.gid, i: hit.i, moved: false}; return; }
+  if (selected !== null && corners(selected, cam).length < 4) {
+    snapshot();
+    const v = ensure(selected, cam); v.corners.push(clampPt(cam, pt)); v.frame = p.frame; markDirty(); return;
+  }
+  const inside = sortedIds().find(g => corners(g, cam).length >= 3 && inPoly(pt, corners(g, cam)));
+  if (inside) select(inside);
+}
+function onMove(p, e) {
+  if (p.pan) { p.ox = p.pan[2] + e.clientX - p.pan[0]; p.oy = p.pan[3] + e.clientY - p.pan[1]; draw(p.cam); return; }
+  if (!p.drag) return;
+  if (!p.drag.moved) { snapshot(); p.drag.moved = true; }
+  const v = view(p.drag.gid, p.cam); v.corners[p.drag.i] = clampPt(p.cam, toImage(p, e)); v.frame = p.frame; markDirty();
+}
+function resize(cam) {
+  const p = panes[cam], r = p.el.getBoundingClientRect();
+  p.cv.width = r.width; p.cv.height = r.height;
+  if (!p.fitted) fit(cam); else draw(cam);
+}
+function fit(cam) {
+  const p = panes[cam], [w, h] = S.sizes[cam];
+  p.scale = Math.min(p.cv.width / w, p.cv.height / h); p.ox = (p.cv.width - w * p.scale) / 2; p.oy = (p.cv.height - h * p.scale) / 2;
+  p.fitted = true; draw(cam);
+}
+function setFrame(cam, f) {
+  const p = panes[cam]; f = Math.max(0, Math.min(S.frames[cam], Math.round(f) || 0)); p.frame = f;
+  p.el.querySelector("input").value = f;
+  p.el.querySelector(".fl").textContent = f === 0 ? "medyan arka plan" : `kare ${f} / ${S.frames[cam]}`;
+  const k = `${cam}:${f}`;
+  if (imgCache.has(k)) { p.img = imgCache.get(k); draw(cam); return; }
+  const img = new Image();
+  img.onload = () => { imgCache.set(k, img); if (p.frame === f) { p.img = img; draw(cam); } };
+  img.src = `/frame?cam=${cam}&frame=${f}`;
+}
+function emptiest(cam) { return bestFrame(cam, sortedIds().map(g => corners(g, cam)).filter(c => c.length === 4)); }
+function drawAll() { S.cameras.forEach(draw); }
+function draw(cam) {
+  const p = panes[cam], ctx = p.ctx;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#000"; ctx.fillRect(0, 0, p.cv.width, p.cv.height);
+  ctx.setTransform(p.scale, 0, 0, p.scale, p.ox, p.oy);
+  if (p.img) ctx.drawImage(p.img, 0, 0);
+  const px = 1 / p.scale;
+  if ($("showBoxes").checked && p.frame > 0) {
+    ctx.strokeStyle = "rgba(255,255,255,.45)"; ctx.lineWidth = 1.5 * px; ctx.setLineDash([6 * px, 4 * px]);
+    for (const b of (S.boxes[cam][p.frame] || [])) ctx.strokeRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+    ctx.setLineDash([]);
+  }
+  for (const gid of sortedIds()) {
+    const c = corners(gid, cam); if (!c.length) continue;
+    const sel = gid === selected, color = sel ? "#ffcc00" : "rgba(79,209,255,.85)";
+    ctx.strokeStyle = color; ctx.lineWidth = (sel ? 2.5 : 1.5) * px;
+    ctx.beginPath(); c.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); if (c.length === 4) ctx.closePath(); ctx.stroke();
+    c.forEach(([x, y], i) => {
+      const r = (i === 0 ? 9 : 7) * px;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI);
+      ctx.fillStyle = i === 0 ? "#ff3b3b" : (sel ? "#ffcc00" : "#4fd1ff"); ctx.fill();
+      ctx.lineWidth = 1.5 * px; ctx.strokeStyle = "#000"; ctx.stroke();
+      ctx.fillStyle = "#000"; ctx.font = `bold ${11 * px}px Segoe UI`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(String(i + 1), x, y + 0.5 * px);
+    });
+    const cx = c.reduce((s, q) => s + q[0], 0) / c.length, cy = c.reduce((s, q) => s + q[1], 0) / c.length;
+    const label = `M${gid}`; ctx.font = `bold ${15 * px}px Segoe UI`;
+    const w = ctx.measureText(label).width + 10 * px;
+    ctx.fillStyle = sel ? "rgba(255,204,0,.92)" : "rgba(20,24,32,.85)"; ctx.fillRect(cx - w / 2, cy - 11 * px, w, 22 * px);
+    ctx.fillStyle = sel ? "#000" : "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(label, cx, cy);
+  }
+}
+
+function select(gid) { selected = gid === null ? null : key(gid); renderList(); drawAll(); }
+function renderList() {
+  const list = $("list"); list.innerHTML = "";
+  for (const gid of sortedIds()) {
+    const row = document.createElement("div"); row.className = "row" + (gid === selected ? " sel" : "");
+    row.innerHTML = `<span class="n">Masa ${gid}</span>` + S.cameras.map(c => {
+      const n = corners(gid, c).length; return `<span class="chip ${n === 4 ? "full" : n ? "part" : ""}" title="cam${c}: ${n} köşe">${c}</span>`;
+    }).join("");
+    row.onclick = () => select(gid);
+    list.appendChild(row);
+  }
+  $("selBox").style.display = selected === null ? "none" : "flex";
+  if (selected !== null) $("selTitle").textContent = `Seçili: Masa ${selected}`;
+}
+function addTable() {
+  snapshot();
+  const next = String(Math.max(0, ...Object.keys(tables).map(Number).filter(n => n < 100)) + 1);
+  tables[next] = {}; select(next); markDirty();
+}
+function moveCorners() {
+  const cam = $("moveCam").value, to = key(parseInt($("moveTo").value, 10));
+  if (selected === null || !(+to > 0) || to === selected) return;
+  snapshot();
+  tables[to] = tables[to] || {};
+  const a = tables[selected][cam], b = tables[to][cam];
+  if (b) tables[selected][cam] = b; else delete tables[selected][cam];
+  if (a) tables[to][cam] = a; else delete tables[to][cam];
+  for (const g of [selected, to]) if (!Object.keys(tables[g]).length && g !== selected) delete tables[g];
+  markDirty();
+}
+function deleteTable() {
+  if (selected === null || !confirm(`Masa ${selected} bütün kameralarda silinsin mi?`)) return;
+  snapshot(); delete tables[selected]; selected = null; markDirty();
+}
+function bestForSelected() {
+  if (selected === null) return;
+  for (const cam of S.cameras) { const c = corners(selected, cam); if (c.length === 4) setFrame(cam, bestFrame(cam, [c])); }
+}
+
+async function save() {
+  const bad = [];
+  for (const gid of sortedIds()) for (const cam of S.cameras) { const n = corners(gid, cam).length; if (n && n !== 4) bad.push(`M${gid}/cam${cam}: ${n} köşe`); }
+  if (bad.length) { setStatus("Eksik köşe: " + bad.join(", "), "err"); return; }
+  const clean = {};
+  for (const gid of sortedIds()) {
+    const views = {};
+    for (const cam of S.cameras) { const v = view(gid, cam); if (v && v.corners.length === 4) views[cam] = {frame: v.frame || 0, corners: v.corners}; }
+    if (Object.keys(views).length) clean[gid] = views;
+  }
+  const res = await fetch("/api/save", {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({sequence: S.sequence, cameras: S.cameras, tables: clean})});
+  const out = await res.json();
+  if (res.ok) { dirty = false; setStatus("Kaydedildi → " + out.path, "ok"); } else setStatus("Hata: " + out.error, "err");
+}
+
+window.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  const k = e.key.toLowerCase(), cam = hoverCam;
+  if ((e.ctrlKey || e.metaKey) && k === "z") { if (history.length) { tables = JSON.parse(history.pop()); markDirty(); } e.preventDefault(); return; }
+  if (k === "s") { save(); e.preventDefault(); return; }
+  if (k === "n") return addTable();
+  if (k === "c") return bestForSelected();
+  if (cam === null) return;
+  const step = e.shiftKey ? 10 : 1;
+  if (k === "a") setFrame(cam, panes[cam].frame - step);
+  else if (k === "d") setFrame(cam, panes[cam].frame + step);
+  else if (k === "b") setFrame(cam, 0);
+  else if (k === "e") setFrame(cam, emptiest(cam));
+  else if (k === "f") fit(cam);
+  else if (selected !== null && view(selected, cam)) {
+    const v = view(selected, cam), c = v.corners;
+    if (k === "r" && c.length === 4) { snapshot(); v.corners = [c[1], c[2], c[3], c[0]]; markDirty(); }
+    else if (k === "m" && c.length === 4) { snapshot(); v.corners = [c[0], c[3], c[2], c[1]]; markDirty(); }
+    else if (k === "delete" || k === "backspace") { snapshot(); delete tables[selected][cam]; markDirty(); e.preventDefault(); }
+  }
+});
+window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+(async () => {
+  S = await (await fetch("/api/state")).json();
+  tables = S.data.tables || {};
+  $("seq").textContent = `${S.sequence} · ${S.output}`;
+  $("moveCam").innerHTML = S.cameras.map(c => `<option value="${c}">cam${c}</option>`).join("");
+  S.cameras.forEach(makePane);
+  S.cameras.forEach(c => setFrame(c, emptiest(c)));
+  $("bestAll").onclick = bestForSelected;
+  $("emptyAll").onclick = () => S.cameras.forEach(c => setFrame(c, emptiest(c)));
+  $("bgAll").onclick = () => S.cameras.forEach(c => setFrame(c, 0));
+  $("showBoxes").onchange = drawAll;
+  $("save").onclick = save; $("add").onclick = addTable; $("move").onclick = moveCorners; $("del").onclick = deleteTable;
+  renderList();
+  setStatus(S.data.note ? "Kayıtlı dosya yüklendi" : "zones.json'dan başlatıldı");
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Landmark İşaretleme</title>
+<style>
+  :root {
+    --bg: #15171c; --panel: #1d2027; --panel2: #252933; --line: #323745; --text: #e6e8ee; --muted: #8a90a0;
+    --accent: #4f8cff; --ok: #3fb97a; --warn: #e0a43a; --bad: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 250px 1fr 290px; grid-template-rows: 52px 1fr;
+         background: var(--bg); color: var(--text); font: 13px/1.4 "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+  header { grid-column: 1 / 4; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: var(--panel);
+           border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 14px; margin: 0 8px 0 0; font-weight: 600; white-space: nowrap; }
+  .types { display: flex; gap: 6px; }
+  .type { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px;
+          background: var(--panel2); color: var(--text); cursor: pointer; font: inherit; white-space: nowrap; }
+  .type:hover { border-color: var(--c); }
+  .type i, .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); display: inline-block; flex: none; }
+  .type kbd, kbd { color: var(--muted); font: 11px Consolas, monospace; }
+  .grp { display: flex; align-items: center; gap: 4px; color: var(--muted); white-space: nowrap; }
+  .grp b { color: var(--text); min-width: 18px; text-align: center; }
+  .spacer { flex: 1; }
+  #status { color: var(--muted); min-width: 110px; text-align: right; white-space: nowrap; }
+  #status.saved { color: var(--ok); } #status.err { color: var(--bad); }
+  aside { background: var(--panel); overflow-y: auto; }
+  #left { border-right: 1px solid var(--line); }
+  #right { border-left: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 16px; }
+  .sect { padding: 10px 12px 4px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+  .item { display: flex; align-items: center; gap: 8px; padding: 6px 12px; cursor: pointer; border-left: 3px solid transparent; }
+  .item:hover { background: var(--panel2); }
+  .item.active { background: var(--panel2); border-left-color: var(--accent); }
+  .item .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .nm small { color: var(--muted); }
+  .item.skip .nm { text-decoration: line-through; color: var(--muted); }
+  .cams { display: flex; gap: 2px; }
+  .cams span { width: 8px; height: 8px; border-radius: 2px; background: var(--line); }
+  .cams span.on { background: var(--ok); } .cams span.half { background: var(--warn); }
+  main { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 4px; padding: 4px; min-height: 0; }
+  main.max { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+  main.max .pane:not(.big) { display: none; }
+  .pane { position: relative; background: #000; border: 2px solid transparent; border-radius: 4px; overflow: hidden; min-height: 0; }
+  .pane.need { border-color: rgba(224, 164, 58, .55); }
+  .pane canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
+  .pane .tag { position: absolute; left: 8px; top: 6px; padding: 2px 8px; border-radius: 4px; background: rgba(0, 0, 0, .65);
+               font-weight: 600; pointer-events: none; }
+  .pane .tag em { font-style: normal; font-weight: 400; margin-left: 6px; }
+  .pane .tag em.ok { color: var(--ok); } .pane .tag em.no { color: var(--warn); }
+  .pane .btns { position: absolute; right: 6px; top: 6px; display: flex; gap: 4px; }
+  button.small { padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2);
+                 color: var(--text); cursor: pointer; font: inherit; }
+  button.small:hover { border-color: var(--accent); }
+  button.danger:hover { border-color: var(--bad); color: var(--bad); }
+  h2 { font-size: 12px; margin: 0 0 8px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row label { color: var(--muted); min-width: 52px; }
+  input[type=text] { flex: 1; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2);
+                     color: var(--text); font: inherit; }
+  .camrow { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+  .camrow span { flex: 1; } .camrow .ok { color: var(--ok); } .camrow .no { color: var(--muted); }
+  .camrow button { background: none; border: none; color: var(--muted); cursor: pointer; }
+  .camrow button:hover { color: var(--bad); }
+  .empty { color: var(--muted); }
+  ol.steps { margin: 0; padding-left: 18px; color: var(--muted); display: flex; flex-direction: column; gap: 5px; }
+  ol.steps b { color: var(--text); font-weight: 600; }
+  .keys { color: var(--muted); display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+  .frame { display: flex; flex-direction: column; gap: 6px; }
+  .frame input[type=range] { width: 100%; }
+  #summary { color: var(--muted); }
+  #summary b { color: var(--text); }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="h1">Landmark İşaretleme</h1>
+  <span style="color:var(--muted)">Yeni:</span>
+  <div class="types" id="types"></div>
+  <div class="grp" title="Aynı masanın köşeleri aynı grupta olmalı. Grup 1 = ölçeği veren masa (0,74 m).">
+    Masa grubu <button class="small" id="gminus">−</button><b id="gval">1</b><button class="small" id="gplus">+</button>
+  </div>
+  <div class="spacer"></div>
+  <span id="status"></span>
+</header>
+<aside id="left"></aside>
+<main id="main"></main>
+<aside id="right">
+  <div>
+    <h2>Seçili öğe</h2>
+    <div id="detail"></div>
+  </div>
+  <div>
+    <h2>Nasıl kullanılır</h2>
+    <ol class="steps">
+      <li>Üstten türü seç: <b>Masa köşesi</b>, <b>Zemin noktası</b>, <b>Serbest nokta</b> ya da bir çizgi. Yeni öğe açılır.</li>
+      <li>Aynı fiziksel noktaya <b>her kamerada</b> tıkla (en az 2, mümkünse 3–4). Turuncu çerçeveli kameralarda bu öğe henüz yok.</li>
+      <li>Yanlış yere tıkladıysan aynı kamerada doğru yere tekrar tıkla; nokta taşınır.</li>
+      <li>Sonraki nokta için yine üstten tür seç (ya da <b>N</b>).</li>
+      <li>Çizgide her kamerada <b>iki uca</b> tıkla.</li>
+    </ol>
+  </div>
+  <div>
+    <h2>Gezinme</h2>
+    <div class="keys">
+      <kbd>tekerlek</kbd><span>yakınlaştır / uzaklaştır</span>
+      <kbd>sağ tık sürükle</kbd><span>kaydır</span>
+      <kbd>1 2 3 4</kbd><span>o kamerayı büyüt; Esc geri</span>
+      <kbd>0</kbd><span>bütün görüntüleri sığdır</span>
+      <kbd>N</kbd><span>seçili türde yeni öğe</span>
+      <kbd>, .</kbd><span>önceki / sonraki öğe</span>
+      <kbd>Ctrl+Z</kbd><span>geri al</span>
+    </div>
+  </div>
+  <div class="frame">
+    <h2>Görüntü</h2>
+    <label class="row"><input type="checkbox" id="useFrame"> Gerçek kare (kapalı: insansız arka plan)</label>
+    <input type="range" id="frame" min="1" value="1" disabled>
+    <span id="frameLabel" class="empty"></span>
+  </div>
+  <div id="summary"></div>
+</aside>
+<script>
+const TYPES = {
+  T: { label: "Masa köşesi", key: "t", color: "#ffc400", line: false, help: "masa üstünün köşesi" },
+  F: { label: "Zemin noktası", key: "f", color: "#3fd17a", line: false, help: "yere değen nokta (masa ayağı, duvar dibi köşesi)" },
+  S: { label: "Serbest nokta", key: "s", color: "#ff5fd2", line: false, help: "yüksekliği bilinmeyen nokta (poster köşesi)" },
+  L: { label: "Zemin çizgisi", key: "l", color: "#36e0c2", line: true, help: "yerdeki düz çizgi, iki uç" },
+  D: { label: "Dikey çizgi", key: "d", color: "#5aa8ff", line: true, help: "dikey kenar (kapı, kolon), iki uç" },
+  V: { label: "Dikey eş", key: "v", color: "#ff9a3c", line: false, help: "aynı X, Y'deki dikey nokta çifti" },
+};
+const SHOWN = ["T", "F", "S", "L", "D"];
+let S = null;
+let sel = null;
+let curType = "T", group = 1, frame = 0, maxCam = null;
+const undo = [];
+const panes = {};
+
+const $ = id => document.getElementById(id);
+const section = t => TYPES[t].line ? "lines" : "points";
+const item = () => sel ? S.data[sel[0]][sel[1]] : null;
+const camsOf = it => S.cams.filter(c => { const o = it.obs[c]; return o && (!TYPES[it.type].line || o.length === 2); });
+
+async function init() {
+  S = await (await fetch("/api/state")).json();
+  $("h1").textContent = `Landmark İşaretleme — ${S.sequence}`;
+  document.title = `Landmark — ${S.sequence}`;
+  $("frame").max = S.frames;
+  const types = $("types");
+  for (const t of SHOWN) {
+    const b = document.createElement("button");
+    b.className = "type"; b.style.setProperty("--c", TYPES[t].color); b.title = TYPES[t].help;
+    b.innerHTML = `<i></i>${TYPES[t].label} <kbd>${TYPES[t].key.toUpperCase()}</kbd>`;
+    b.onclick = () => { curType = t; newItem(); };
+    types.appendChild(b);
+  }
+  const main = $("main");
+  S.cams.forEach((cam, i) => {
+    const el = document.createElement("div"); el.className = "pane";
+    el.innerHTML = `<canvas></canvas><div class="tag">cam${cam}<em></em></div>
+      <div class="btns"><button class="small" title="Büyüt / geri (${i + 1})">⤢</button></div>`;
+    main.appendChild(el);
+    const p = panes[cam] = { el, cv: el.querySelector("canvas"), tag: el.querySelector(".tag em"), img: new Image(), view: null, n: i + 1 };
+    el.querySelector("button").onclick = () => toggleMax(cam);
+    p.img.onload = () => { if (!p.view) fit(cam); draw(cam); };
+    bindPane(cam);
+  });
+  const last = S.data.points.length ? ["points", S.data.points.length - 1] : S.data.lines.length ? ["lines", S.data.lines.length - 1] : null;
+  sel = last;
+  if (sel) curType = item().type;
+  loadImages(); renderAll();
+  new ResizeObserver(() => S.cams.forEach(c => { fit(c); draw(c); })).observe(main);
+}
+
+function loadImages() { for (const c of S.cams) panes[c].img.src = `/image?cam=${c}&frame=${frame}`; }
+
+function fit(cam) {
+  const p = panes[cam], r = p.el.getBoundingClientRect(), [W, H] = S.image_size;
+  const dpr = devicePixelRatio || 1;
+  p.cv.width = Math.max(1, Math.round(r.width * dpr)); p.cv.height = Math.max(1, Math.round(r.height * dpr));
+  const s = Math.min(p.cv.width / W, p.cv.height / H);
+  p.view = { s, x: (p.cv.width - W * s) / 2, y: (p.cv.height - H * s) / 2 };
+}
+
+function toImage(cam, ev) {
+  const p = panes[cam], r = p.cv.getBoundingClientRect(), dpr = p.cv.width / r.width;
+  const cx = (ev.clientX - r.left) * dpr, cy = (ev.clientY - r.top) * dpr;
+  return { cx, cy, x: (cx - p.view.x) / p.view.s, y: (cy - p.view.y) / p.view.s };
+}
+
+function bindPane(cam) {
+  const p = panes[cam];
+  let drag = null;
+  p.cv.addEventListener("contextmenu", e => e.preventDefault());
+  p.cv.addEventListener("wheel", e => {
+    e.preventDefault();
+    const q = toImage(cam, e), k = Math.exp(-e.deltaY * 0.0015);
+    const s = Math.min(Math.max(p.view.s * k, 0.05), 12);
+    p.view = { s, x: q.cx - q.x * s, y: q.cy - q.y * s };
+    draw(cam);
+  }, { passive: false });
+  p.cv.addEventListener("mousedown", e => {
+    const q = toImage(cam, e);
+    drag = { button: e.button, cx: q.cx, cy: q.cy, vx: p.view.x, vy: p.view.y, moved: false };
+  });
+  window.addEventListener("mousemove", e => {
+    if (!drag) return;
+    const r = p.cv.getBoundingClientRect(), dpr = p.cv.width / r.width;
+    const cx = (e.clientX - r.left) * dpr, cy = (e.clientY - r.top) * dpr;
+    if (Math.hypot(cx - drag.cx, cy - drag.cy) > 5 * dpr) drag.moved = true;
+    if (drag.moved) { p.view.x = drag.vx + cx - drag.cx; p.view.y = drag.vy + cy - drag.cy; draw(cam); }
+  });
+  window.addEventListener("mouseup", e => {
+    if (!drag) return;
+    const d = drag; drag = null;
+    if (d.button === 0 && !d.moved) {
+      const q = toImage(cam, e), [W, H] = S.image_size;
+      if (q.x >= 0 && q.y >= 0 && q.x < W && q.y < H) place(cam, q.x, q.y);
+    }
+  });
+}
+
+function nextName(prefix, list) {
+  const used = new Set(list.map(it => it.name));
+  let n = list.length + 1;
+  while (used.has(prefix + String(n).padStart(2, "0"))) n++;
+  return prefix + String(n).padStart(2, "0");
+}
+
+function snapshot() { undo.push(JSON.stringify({ data: S.data, sel })); if (undo.length > 200) undo.shift(); }
+
+function newItem() {
+  snapshot();
+  const cur = item();
+  if (cur && !Object.keys(cur.obs).length) S.data[sel[0]].splice(sel[1], 1);
+  const sec = section(curType), list = S.data[sec];
+  const it = { name: nextName(sec === "points" ? "P" : "L", list), type: curType, obs: {} };
+  if ("TV".includes(curType)) it.group = group;
+  list.push(it);
+  sel = [sec, list.length - 1];
+  changed();
+}
+
+function place(cam, x, y) {
+  if (!item()) newItem();
+  snapshot();
+  const it = item(), pt = [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+  if (TYPES[it.type].line) {
+    const ends = it.obs[cam] || (it.obs[cam] = []);
+    if (ends.length < 2) ends.push(pt);
+    else {
+      const i = Math.hypot(ends[0][0] - x, ends[0][1] - y) <= Math.hypot(ends[1][0] - x, ends[1][1] - y) ? 0 : 1;
+      ends[i] = pt;
+    }
+  } else it.obs[cam] = pt;
+  changed();
+}
+
+let saveTimer = null;
+function changed() {
+  renderAll();
+  $("status").className = ""; $("status").textContent = "kaydediliyor…";
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    try {
+      const r = await fetch("/api/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision: S.revision, data: S.data }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || r.status);
+      S.revision = j.revision;
+      $("status").className = "saved"; $("status").textContent = "kaydedildi ✓";
+    } catch (err) { $("status").className = "err"; $("status").textContent = "kaydedilemedi: " + err.message; }
+  }, 250);
+}
+
+function renderAll() { renderList(); renderDetail(); renderSummary(); for (const c of S.cams) { draw(c); paneState(c); } $("gval").textContent = group; }
+
+function paneState(cam) {
+  const p = panes[cam], it = item();
+  if (!it) { p.tag.textContent = ""; p.el.classList.remove("need"); return; }
+  const o = it.obs[cam], line = TYPES[it.type].line;
+  const done = o && (!line || o.length === 2);
+  p.tag.className = done ? "ok" : "no";
+  p.tag.textContent = done ? `${it.name} ✓` : (line && o ? `${it.name}: 2. uca tıkla` : `${it.name}: buraya tıkla`);
+  p.el.classList.toggle("need", !done);
+}
+
+function camDots(it) {
+  return `<span class="cams">${S.cams.map(c => {
+    const o = it.obs[c], line = TYPES[it.type].line;
+    return `<span class="${o ? (!line || o.length === 2 ? "on" : "half") : ""}" title="cam${c}"></span>`;
+  }).join("")}</span>`;
+}
+
+function label(it) {
+  return it.name + (it.group ? ` · masa ${it.group}` : "") + (it.note ? ` <small>${escapeHtml(it.note)}</small>` : "");
+}
+
+function escapeHtml(s) { return String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]); }
+
+function renderList() {
+  const left = $("left"); left.innerHTML = "";
+  for (const t of [...SHOWN, "V"]) {
+    const sec = section(t), rows = S.data[sec].map((it, i) => [it, i]).filter(([it]) => it.type === t);
+    if (!rows.length) continue;
+    const h = document.createElement("div"); h.className = "sect"; h.textContent = `${TYPES[t].label} (${rows.length})`;
+    left.appendChild(h);
+    for (const [it, i] of rows) {
+      const d = document.createElement("div");
+      d.className = "item" + (sel && sel[0] === sec && sel[1] === i ? " active" : "") + (it.skip ? " skip" : "");
+      d.innerHTML = `<span class="dot" style="--c:${TYPES[t].color}"></span><span class="nm">${label(it)}</span>${camDots(it)}`;
+      d.onclick = () => { sel = [sec, i]; curType = it.type; if (it.group) group = it.group; renderAll(); };
+      left.appendChild(d);
+    }
+  }
+  if (!left.children.length) left.innerHTML = `<div class="sect">Henüz öğe yok</div><div style="padding:0 12px" class="empty">Üstten bir tür seçerek başla.</div>`;
+}
+
+function renderDetail() {
+  const box = $("detail"), it = item();
+  if (!it) { box.innerHTML = `<div class="empty">Seçili öğe yok. Üstten bir tür seç.</div>`; return; }
+  const line = TYPES[it.type].line;
+  box.innerHTML = `<div class="card">
+    <div class="row"><span class="dot" style="--c:${TYPES[it.type].color}"></span><b>${it.name}</b>
+      <span class="empty">${TYPES[it.type].label}</span></div>
+    ${"TV".includes(it.type) ? `<div class="row"><label>Masa grubu</label>
+      <button class="small" id="dg-">−</button><b>${it.group}</b><button class="small" id="dg+">+</button></div>` : ""}
+    <label class="row" title="İşaret dosyada kalır ama kalibrasyon hesabına girmez"><input type="checkbox" id="skip" ${it.skip ? "checked" : ""}> Çözüme katma</label>
+    <div class="row"><label>Not</label><input type="text" id="note" placeholder="ör. uzun masa sol ön köşe" value="${escapeHtml(it.note || "")}"></div>
+    <div>${S.cams.map(c => {
+      const o = it.obs[c], done = o && (!line || o.length === 2);
+      const err = S.solution[it.name] && S.solution[it.name][c] && o && !line
+        ? ` <span class="empty">(çözüm hatası ${Math.hypot(S.solution[it.name][c][0] - o[0], S.solution[it.name][c][1] - o[1]).toFixed(0)} px)</span>` : "";
+      return `<div class="camrow"><span>cam${c}</span>
+        <span class="${done ? "ok" : "no"}">${done ? "işaretli" : (line && o ? "1 uç" : "—")}${err}</span>
+        ${o ? `<button data-cam="${c}" title="Bu kameradaki işareti sil">✕</button>` : ""}</div>`;
+    }).join("")}</div>
+    <div class="row"><button class="small danger" id="del">Öğeyi sil</button></div>
+  </div>`;
+  $("skip").onchange = () => { snapshot(); if ($("skip").checked) it.skip = true; else delete it.skip; changed(); };
+  const note = $("note");
+  note.oninput = () => { it.note = note.value; renderList(); changedQuiet(); };
+  box.querySelectorAll(".camrow button").forEach(b => b.onclick = () => { snapshot(); delete it.obs[b.dataset.cam]; changed(); });
+  $("del").onclick = () => {
+    if (!confirm(`${it.name} silinsin mi?`)) return;
+    snapshot(); S.data[sel[0]].splice(sel[1], 1); sel = null; changed();
+  };
+  if ($("dg-")) {
+    $("dg-").onclick = () => { snapshot(); it.group = Math.max(1, it.group - 1); group = it.group; changed(); };
+    $("dg+").onclick = () => { snapshot(); it.group += 1; group = it.group; changed(); };
+  }
+}
+
+let quietTimer = null;
+function changedQuiet() { clearTimeout(quietTimer); quietTimer = setTimeout(() => changed(), 400); }
+
+function renderSummary() {
+  const pts = S.data.points.filter(p => !p.skip), enough = pts.filter(p => camsOf(p).length >= 2).length;
+  const t1 = pts.filter(p => p.type === "T" && p.group === 1);
+  const t1cams = t1.length ? Math.min(...t1.map(p => camsOf(p).length)) : 0;
+  $("summary").innerHTML = `<h2>Durum</h2>
+    Çözüme giren: <b>${pts.length}</b> nokta (${enough} tanesi ≥ 2 kamerada), <b>${S.data.lines.filter(l => !l.skip).length}</b> çizgi.<br>
+    Ölçek masası (grup 1): <b>${t1.length}</b> köşe${t1.length ? `, en az ${t1cams} kamerada` : ""}
+    ${t1.length >= 4 && t1cams >= 2 ? '<span style="color:var(--ok)"> ✓</span>' : '<span style="color:var(--warn)"> — 4 köşe gerekli</span>'}<br>
+    Hedef: 25–35 nokta, birkaç çizgi.<br><span class="empty">Dosya: ${escapeHtml(S.output)}</span>`;
+}
+
+function draw(cam) {
+  const p = panes[cam];
+  if (!p.view) return;
+  const ctx = p.cv.getContext("2d"), v = p.view, dpr = devicePixelRatio || 1;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, p.cv.width, p.cv.height);
+  if (p.img.complete && p.img.naturalWidth) ctx.drawImage(p.img, v.x, v.y, S.image_size[0] * v.s, S.image_size[1] * v.s);
+  const X = x => v.x + x * v.s, Y = y => v.y + y * v.s;
+  const cur = item();
+  ctx.font = `${12 * dpr}px Segoe UI, sans-serif`; ctx.lineWidth = 2 * dpr;
+  for (const sec of ["lines", "points"]) {
+    S.data[sec].forEach((it, i) => {
+      const o = it.obs[cam]; if (!o) return;
+      const on = sel && sel[0] === sec && sel[1] === i, col = TYPES[it.type].color;
+      ctx.strokeStyle = col; ctx.fillStyle = col; ctx.globalAlpha = it.skip && !on ? 0.3 : cur && !on ? 0.75 : 1;
+      if (sec === "lines") {
+        ctx.lineWidth = (on ? 3 : 2) * dpr;
+        if (o.length === 2) { ctx.beginPath(); ctx.moveTo(X(o[0][0]), Y(o[0][1])); ctx.lineTo(X(o[1][0]), Y(o[1][1])); ctx.stroke(); }
+        for (const e of o) { ctx.beginPath(); ctx.arc(X(e[0]), Y(e[1]), (on ? 5 : 3.5) * dpr, 0, 7); ctx.fill(); }
+        ctx.fillText(it.name, X(o[0][0]) + 6 * dpr, Y(o[0][1]) - 6 * dpr);
+      } else {
+        const r = (on ? 7 : 4.5) * dpr;
+        if (on) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 3 * dpr; ctx.beginPath(); ctx.arc(X(o[0]), Y(o[1]), r + 3 * dpr, 0, 7); ctx.stroke(); }
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(X(o[0]), Y(o[1]), r, 0, 7); ctx.fill();
+        ctx.strokeStyle = "#000"; ctx.lineWidth = 1 * dpr; ctx.stroke();
+        const txt = it.name + (it.group ? "/" + it.group : "");
+        ctx.lineWidth = 3 * dpr; ctx.strokeStyle = "rgba(0,0,0,.8)"; ctx.strokeText(txt, X(o[0]) + 8 * dpr, Y(o[1]) - 8 * dpr);
+        ctx.fillStyle = col; ctx.fillText(txt, X(o[0]) + 8 * dpr, Y(o[1]) - 8 * dpr);
+        const sol = S.solution[it.name] && S.solution[it.name][cam];
+        if (sol) {
+          ctx.strokeStyle = "#ff3b3b"; ctx.lineWidth = 1.5 * dpr; const q = 6 * dpr;
+          ctx.beginPath(); ctx.moveTo(X(sol[0]) - q, Y(sol[1])); ctx.lineTo(X(sol[0]) + q, Y(sol[1]));
+          ctx.moveTo(X(sol[0]), Y(sol[1]) - q); ctx.lineTo(X(sol[0]), Y(sol[1]) + q); ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+    });
+  }
+}
+
+function toggleMax(cam) {
+  const main = $("main");
+  maxCam = maxCam === cam ? null : cam;
+  main.classList.toggle("max", maxCam !== null);
+  for (const c of S.cams) panes[c].el.classList.toggle("big", c === maxCam);
+  requestAnimationFrame(() => S.cams.forEach(c => { fit(c); draw(c); }));
+}
+
+function select(step) {
+  const all = [...S.data.points.map((_, i) => ["points", i]), ...S.data.lines.map((_, i) => ["lines", i])];
+  if (!all.length) return;
+  let k = sel ? all.findIndex(a => a[0] === sel[0] && a[1] === sel[1]) : -1;
+  k = (k + step + all.length) % all.length;
+  sel = all[k]; curType = item().type; renderAll();
+}
+
+$("gminus").onclick = () => { group = Math.max(1, group - 1); renderAll(); };
+$("gplus").onclick = () => { group += 1; renderAll(); };
+$("useFrame").onchange = () => {
+  $("frame").disabled = !$("useFrame").checked;
+  frame = $("useFrame").checked ? +$("frame").value : 0;
+  $("frameLabel").textContent = frame ? `kare ${frame} / ${S.frames}` : "";
+  loadImages();
+};
+$("frame").oninput = () => { frame = +$("frame").value; $("frameLabel").textContent = `kare ${frame} / ${S.frames}`; loadImages(); };
+
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" && e.target.type === "text") return;
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === "z") {
+    e.preventDefault();
+    const last = undo.pop(); if (!last) return;
+    const st = JSON.parse(last); S.data = st.data; sel = st.sel; changed(); return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = Object.keys(TYPES).find(t => TYPES[t].key === k && SHOWN.includes(t));
+  if (t) { curType = t; newItem(); return; }
+  if (k === "n") { newItem(); return; }
+  if (k === "," ) { select(-1); return; }
+  if (k === ".") { select(1); return; }
+  if (k === "0") { S.cams.forEach(c => { fit(c); draw(c); }); return; }
+  if (k === "escape" && maxCam !== null) { toggleMax(maxCam); return; }
+  const n = parseInt(k, 10);
+  if (n >= 1 && n <= S.cams.length) toggleMax(S.cams[n - 1]);
+});
+
+init();
+</script>
+</body>
+</html>
