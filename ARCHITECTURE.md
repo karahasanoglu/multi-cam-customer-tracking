@@ -74,7 +74,7 @@ Kameralar ortak bir zemin planına kalibre edilmiştir. İki kameradaki kutunun 
 
 | Yöntem | Ne zaman | Nasıl |
 |---|---|---|
-| `live_tracker.py` (`direct`) | Dashboard | Kare kare; yanlış numarayı yayın gecikmesi içinde düzeltir |
+| `live_tracker.py` (`direct`) | Dashboard | Kare kare; numarayı yayın gecikmesi içinde kesinleştirir |
 | `windowed_ids.py` (`window`) | Yalnız API seçeneği | 10 sn'de bir, son 90 sn'yi yeniden kümeler |
 | `tracklet_ids.py` | Çevrimdışı | Kesit bitince bütün yerel izleri birlikte kümeler (GAEC). Ağırlıklar her kesitin kendi verisinden, etiketsiz öğrenilir |
 
@@ -203,8 +203,7 @@ Canlı ve çevrimdışı, 12 kesit:
 
 - Canlı takibin ayarları bu 12 kesitte seçildi; bağımsız test kesiti yoktur.
 - Uyuşmazlık, çevrimdışı sonuca göre ölçülür; o da hatasız değildir.
-- `cafe/analysis/duzeltmeler.json` (yalnız yerelde, repoda yok) elle yazılmış numara düzeltmeleridir ve takip başarısı değildir. Ölçümde
-  `outputs/live_ids/*.csv` içindeki `tracker_id` kullanılır.
+- Ölçümde takibin kendi verdiği numara kullanılır (`outputs/live_ids/*.csv` içindeki `tracker_id`).
 
 ### Hız
 

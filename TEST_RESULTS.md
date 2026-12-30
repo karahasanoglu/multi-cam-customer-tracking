@@ -94,9 +94,9 @@ Takipten sunum videosuna bütün adımlar.
 F_s06 klibi, kod yeniden düzenlenmeden önceki sürümle ve bugünkü sürümle işlendi. 13.850 kutunun hepsinde numara, personel
 bilgisi ve numaranın kaynağı aynı çıktı ✅. Bu karşılaştırma elle yapıldı, test programının parçası değildir.
 
-### Testlerin bulduğu ve düzeltilen hatalar
+### Testlerin bulduğu ve giderilen hatalar
 
-| Hata | Düzeltme |
+| Hata | Çözüm |
 |---|---|
 | Dashboard, `/../../config.py` gibi adreslerle klasörünün dışındaki dosyaları veriyordu | Klasör dışı yol artık 404 alır |
 | Bozuk `after` değeri bağlantıyı koparıyordu | Artık 400 döner |
@@ -133,24 +133,21 @@ bilgisi ve numaranın kaynağı aynı çıktı ✅. Bu karşılaştırma elle ya
 | `test_second_server_cannot_take_the_port` | İkinci bir sunucu aynı portu alamıyor | ✅ |
 | `test_number_shown_as_staff_stays_staff_in_the_record` | Ekranda personel gösterilen numara sonradan başka numarayla birleşse de kayıtta personel kalır | ✅ |
 
-### Lens bozulması düzeltmesi (`test_lens.py`)
+### Lens bozulması modeli (`test_lens.py`)
 
 | Test | Ne anlama gelir | Sonuç |
 |---|---|---|
 | `test_zero_k_is_identity` | Bozulma katsayısı 0 iken nokta değişmiyor | ✅ |
-| `test_round_trip` | Düzeltip geri bozunca aynı nokta çıkıyor | ✅ |
+| `test_round_trip` | Bozulmayı giderip geri uygulayınca aynı nokta çıkıyor | ✅ |
 | `test_center_and_corners_stay_and_inner_points_stay_inside` | Merkez ve köşeler sabit, iç noktalar içeride kalıyor | ✅ |
 | `test_barrel_correction_moves_mid_edge_points_toward_center` | Fıçı bozulmasında kenar noktaları doğru yöne kayıyor | ✅ |
 | `test_undistort_image_moves_pixel_like_points` | Görüntü, noktalarla aynı biçimde düzeliyor | ✅ |
 | `test_barrel_out_of_frame_point_does_not_wrap_or_explode` | Görüntü dışındaki nokta aşırı değerlere gitmiyor | ✅ |
 
-### Elle numara düzeltmeleri, personel ve sıra kuralları (`test_live_fixes.py`)
+### Personel ve sıra kuralları (`test_live_fixes.py`)
 
 | Test | Ne anlama gelir | Sonuç |
 |---|---|---|
-| `test_number_changes_only_in_its_camera_and_frames` | Düzeltme yalnız yazılan kamera ve karelerde uygulanıyor | ✅ |
-| `test_swap_is_done_in_one_pass_and_survives_a_merge` | İki numaranın takası tek seferde yapılıyor, birleşmeden sonra da geçerli | ✅ |
-| `test_list_file_is_valid` | Düzeltme dosyası geçerli biçimde | ✅ |
 | `test_recognised_staff_stays_staff` | Tanınan personel, personel olarak kalıyor | ✅ |
 | `test_a_few_early_hits_are_not_enough` | Baştaki birkaç benzerlik personel saymaya yetmiyor | ✅ |
 | `test_person_beside_a_table_seen_in_the_zone_by_one_camera` | Masa yanındaki kişi tek kameranın görmesiyle sırada sayılmıyor | ✅ |
@@ -187,9 +184,9 @@ bilgisi ve numaranın kaynağı aynı çıktı ✅. Bu karşılaştırma elle ya
 | `test_short_look_is_not_enough` | Kısa süreli bakış karar için yetmiyor | ✅ |
 | `test_neighbour_table_needs_an_old_number_at_the_same_place` | Komşu masada birleşme için aynı yerde eski numara gerekiyor | ✅ |
 | `test_box_buried_under_someone_else_is_not_drawn` | Başkasının altında kalan kutu çizilmiyor | ✅ |
-| `test_wrong_number_is_corrected_only_on_the_screen` | Yanlış numara yalnız ekranda düzeltiliyor | ✅ |
+| `test_wrong_number_is_corrected_only_on_the_screen` | Yanlış numara yalnız ekranda değiştiriliyor | ✅ |
 | `test_second_box_of_the_hidden_person_is_not_drawn` | Gizli kişinin ikinci kutusu çizilmiyor | ✅ |
-| `test_other_people_are_untouched` | Düzeltme başka kişilere dokunmuyor | ✅ |
+| `test_other_people_are_untouched` | Değişiklik başka kişilere dokunmuyor | ✅ |
 | `test_far_and_different_person_is_not_merged` | Uzakta doğan ve benzemeyen kişi birleştirilmiyor | ✅ |
 | `test_same_look_or_same_place_is_merged` | Benzeyen ya da aynı yerdeki kişi birleştiriliyor | ✅ |
 | `test_unseen_person_waits_but_not_forever` | Görünmeyen kişi bekleniyor, ama sonsuza kadar değil | ✅ |
@@ -197,7 +194,7 @@ bilgisi ve numaranın kaynağı aynı çıktı ✅. Bu karşılaştırma elle ya
 | `test_neighbours_and_people_seen_together_stay_apart` | Yan yana ve birlikte görülen kişiler ayrı kalıyor | ✅ |
 | `test_number_that_changes_in_every_camera_is_kept` | Bütün kameralarda birden değişen numara korunuyor | ✅ |
 | `test_one_camera_or_a_newcomer_elsewhere_is_not_enough` | Tek kamera ya da başka yerdeki yeni kişi buna yetmiyor | ✅ |
-| `test_people_swapped_in_one_camera_are_put_back` | Bir kamerada takas olan kişiler düzeltiliyor | ✅ |
+| `test_people_swapped_in_one_camera_are_put_back` | Bir kamerada takas olan kişiler kendi numarasına dönüyor | ✅ |
 | `test_number_seen_only_in_one_camera_joins_the_person` | Tek kamerada kalan numara doğru kişiye katılıyor | ✅ |
 | `test_correct_numbers_and_a_single_sighting_change_nothing` | Doğru numaralar ve tek seferlik görüntü bir şey değiştirmiyor | ✅ |
 | `test_stranger_in_one_camera_keeps_the_own_number` | Tek kameradaki yabancı kendi numarasını koruyor | ✅ |
@@ -209,8 +206,8 @@ bilgisi ve numaranın kaynağı aynı çıktı ✅. Bu karşılaştırma elle ya
 | `test_clear_or_confirmed_or_lasting_people_are_drawn_from_the_start` | Net, doğrulanmış ya da uzun süren kişi baştan çiziliyor | ✅ |
 | `test_hidden_box_is_not_a_person_on_the_page` | Gizlenen kutu sayfada kişi sayılmıyor | ✅ |
 | `test_only_thin_boxes_on_the_side_edge_are_dropped` | Yalnız yan kenardaki ince kutular atılıyor | ✅ |
-| `test_mix_up_is_repaired_back_to_the_overlap` | Karışan numaralar örtüşme anına kadar geriye düzeltiliyor | ✅ |
-| `test_person_hidden_at_the_moment_of_repair_is_repaired_too` | Onarım anında görünmeyen kişi de düzeltiliyor | ✅ |
+| `test_mix_up_is_repaired_back_to_the_overlap` | Karışan numaralar örtüşme anına kadar geriye doğru onarılıyor | ✅ |
+| `test_person_hidden_at_the_moment_of_repair_is_repaired_too` | Onarım anında görünmeyen kişi de onarılıyor | ✅ |
 | `test_published_frames_are_left_alone` | Yayınlanmış kareler değiştirilmiyor | ✅ |
 | `test_registered_look_is_staff_and_guest_is_not` | Kayıtlı görünüş personel sayılıyor, müşteri sayılmıyor | ✅ |
 | `test_one_time_likeness_does_not_make_staff` | Tek seferlik benzerlik personel yapmıyor | ✅ |
@@ -225,7 +222,7 @@ bilgisi ve numaranın kaynağı aynı çıktı ✅. Bu karşılaştırma elle ya
 | `test_videos_stop_at_the_shortest` | Videolar en kısa olanda birlikte bitiyor | ✅ |
 | `test_compose_panes_layouts` | Dörtlü görüntü yerleşimi doğru | ✅ |
 
-### Çevrimdışı numara düzeltmeleri (`test_offline_ids.py`)
+### Çevrimdışı numara birleştirme ve yeniden numaralama (`test_offline_ids.py`)
 
 | Test | Ne anlama gelir | Sonuç |
 |---|---|---|
@@ -235,8 +232,8 @@ bilgisi ve numaranın kaynağı aynı çıktı ✅. Bu karşılaştırma elle ya
 | `test_a_long_slice_is_kept` | Uzun dilim korunuyor | ✅ |
 | `test_a_slice_is_kept_when_the_id_is_on_another_local_track_of_that_camera` | Numara o kamerada başka izdeyse dilim korunuyor | ✅ |
 | `test_a_slice_only_at_the_start_or_end_is_not_filled` | Yalnız başta ya da sonda olan dilim doldurulmuyor | ✅ |
-| `test_queue_relabels_apply_from_leaving_the_queue` | Sıra düzeltmesi, sıradan çıkıştan itibaren geçerli | ✅ |
-| `test_a_queue_relabel_is_never_filled_back` | Sıra düzeltmesi geri doldurulmuyor | ✅ |
+| `test_queue_relabels_apply_from_leaving_the_queue` | Yeniden numaralama, sıradan çıkıştan itibaren geçerli | ✅ |
+| `test_a_queue_relabel_is_never_filled_back` | Sıradaki yeniden numaralama geri doldurulmuyor | ✅ |
 | `test_filled_boxes_counts_actual_rows_with_frame_gaps` | Kare boşluklarında yalnız gerçek satırlar sayılıyor | ✅ |
 | `test_chained_relabels_apply_sequentially` | Zincirleme numara değişiklikleri sırayla uygulanıyor | ✅ |
 
@@ -278,7 +275,7 @@ bilgisi ve numaranın kaynağı aynı çıktı ✅. Bu karşılaştırma elle ya
 
 | Test | Ne anlama gelir | Sonuç |
 |---|---|---|
-| `test_projections_are_exact_in_corrected_pixels` | Düzeltilmiş görüntüde izdüşüm tam | ✅ |
+| `test_projections_are_exact_in_corrected_pixels` | Bozulması giderilmiş görüntüde izdüşüm tam | ✅ |
 | `test_a_camera_without_a_model_is_refused` | Modeli olmayan kamera reddediliyor | ✅ |
 | `test_the_same_table_seen_by_two_cameras_lands_on_one_spot` | İki kameranın gördüğü masa zeminde aynı yere düşüyor | ✅ |
 
@@ -319,7 +316,7 @@ bilgisi ve numaranın kaynağı aynı çıktı ✅. Bu karşılaştırma elle ya
 | `test_each_person_gets_one_id_in_both_cameras` | Kişi iki kamerada tek numara alıyor | ✅ |
 | `test_tracks_seen_together_in_one_camera_never_share_an_id` | Aynı kamerada birlikte görülen izler numara paylaşmıyor | ✅ |
 | `test_a_short_overlap_at_a_hand_over_is_allowed` | İz devrinde kısa örtüşmeye izin veriliyor | ✅ |
-| `test_a_queue_relabel_splits_the_local_track` | Sıra düzeltmesi yerel izi bölüyor | ✅ |
+| `test_a_queue_relabel_splits_the_local_track` | Sıradaki yeniden numaralama yerel izi bölüyor | ✅ |
 | `test_a_scene_cut_is_a_change_in_every_camera_at_once` | Sahne kesmesi, bütün kameralarda aynı anda değişim demek | ✅ |
 | `test_tracks_running_through_a_scene_cut_are_split` | Kesmeden geçen izler bölünüyor | ✅ |
 | `test_a_missing_table_is_not_a_contradiction` | Masa bilgisinin eksik olması çelişki sayılmıyor | ✅ |
@@ -336,7 +333,7 @@ bilgisi ve numaranın kaynağı aynı çıktı ✅. Bu karşılaştırma elle ya
 | `test_observations_does_not_block_subsequent_add` | Okuma, sonradan veri eklemeyi engellemiyor | ✅ |
 | `test_merge_blocked_never_decreases_objective` | Birleştirme adımı sonucu kötüleştirmiyor | ✅ |
 | `test_exact_multicut_and_bound_handle_empty_edges` | Kesin çözücü boş veriyle çalışıyor | ✅ |
-| `test_end_looks_applies_camera_normalizer_when_enabled` | İz sonu görünüşünde kamera düzeltmesi uygulanıyor | ✅ |
+| `test_end_looks_applies_camera_normalizer_when_enabled` | İz sonu görünüşünde kamera normalleştirmesi uygulanıyor | ✅ |
 | `test_temporary_occlusion_is_not_split_by_persistent_filter` | Geçici örtülme izi böldürmüyor | ✅ |
 | `test_swap_and_takeover_appearance_cuts` | Takas ve devralma görünüşten yakalanıyor | ✅ |
 | `test_resolve_duplicates_falls_back_to_no_id_without_positive_alt` | Uygun aday yoksa fazla kutu numarasız kalıyor | ✅ |
@@ -354,7 +351,7 @@ bilgisi ve numaranın kaynağı aynı çıktı ✅. Bu karşılaştırma elle ya
 | `test_a_seated_id_handed_to_someone_standing_in_front_is_released` | Önde duran kişiye kayan numara bırakılıyor | ✅ |
 | `test_a_person_who_stands_up_keeps_the_id` | Ayağa kalkan kişi numarasını koruyor | ✅ |
 | `test_ids_swapped_in_the_queue_are_given_back_after_it` | Sırada takas olan numaralar çıkışta geri veriliyor | ✅ |
-| `test_a_swap_back_is_not_undone_when_the_other_one_has_left_too` | Öteki kişi de çıkınca düzeltme bozulmuyor | ✅ |
+| `test_a_swap_back_is_not_undone_when_the_other_one_has_left_too` | Öteki kişi de çıkınca geri verme bozulmuyor | ✅ |
 | `test_a_leaver_swapped_onto_someone_still_inside_stays_in_the_queue` | İçeridekiyle takas olan kişi doğru işleniyor | ✅ |
 | `test_people_still_in_the_queue_are_not_relabelled_from_their_look_inside` | Hâlâ sırada olanlar yeniden numaralanmıyor | ✅ |
 | `test_one_frame_shown_together_does_not_keep_one_person_apart` | Tek kare birlikte görünme aynı kişiyi ayırmıyor | ✅ |
