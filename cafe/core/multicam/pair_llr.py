@@ -10,12 +10,12 @@ STRONG_AGREE, STRONG_CONTRA, STRONG_MARGIN = .15, .1, .1
 NEG_CONTRA, NEG_AGREE = .3, .01
 L_GEO, L_APP = 6.0, 4.0
 BETA_GEO, BETA_APP = 1.0, .65
-GEO_HALF = 5          # birlikte kare; geometri kanıtının güveni n / (n + GEO_HALF)
+GEO_HALF = 5
 BIAS = 2.5
 PRIOR_RANGE = (-4.0, 2.0)
-MIN_SAMPLES = 20      # bir modalitenin eğrisi için sınıf başına en az çift
-EM_ROUNDS = 10        # eğrilerin bütün çiftler üzerinde yeniden kestirilmesi (0: yalnız kendiliğinden etiketler)
-EM_MIN = 3            # EM'e giren çiftlerin en az birlikte kare sayısı
+MIN_SAMPLES = 20
+EM_ROUNDS = 10
+EM_MIN = 3
 
 
 @dataclass(frozen=True)

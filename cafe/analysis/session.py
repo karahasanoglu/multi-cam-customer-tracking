@@ -28,7 +28,7 @@ from cafe.core.tracking.reid import ReID
 from cafe.core.tracking.runtime_io import open_csv
 from cafe.core.video import GridWriter, open_frames, prefetch, source_times
 
-UPDATE_EVERY = 10  # kare; kararların yeniden verilme sıklığı
+UPDATE_EVERY = 10
 _MODELS = {}
 
 
@@ -95,18 +95,18 @@ class Session:
                 self.link.close()
             if not self.run.stop_event.is_set():
                 self.broadcast.finish()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             self.run.status, self.run.error = "error", f"{exc}\n{traceback.format_exc()}"
             self.broadcast.finish()
             self.video_path.unlink(missing_ok=True)
             return
         self._save()
-        if self.link.direct:  # kayıtlı çevrimdışı sonuçların üzerine yazılmaz
+        if self.link.direct:
             self.final = {"status": "done", "step": "", "kept": True}
         elif not self.run.stop_event.is_set():
             try:
                 finalize.finalize(self)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 self.final = {"status": "error", "step": str(exc), "error": traceback.format_exc()}
 
     def _save(self):
@@ -116,7 +116,7 @@ class Session:
         try:
             sid = recording.save(self, last)
             self.saved = {"status": "ready" if sid else "short", "id": sid}
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             self.saved = {"status": "error", "id": None, "error": f"{exc}\n{traceback.format_exc()}"}
         finally:
             self.video_path.unlink(missing_ok=True)
@@ -194,7 +194,7 @@ class Session:
             video = GridWriter(self.video_path, self.times)
             stack.callback(video.close)
             first, pose, reid = self._setup(stack, video, id_writer)
-            stack.callback(self.tracker.close)  # kapanmayan iş parçacığı oturumu bellekte tutar
+            stack.callback(self.tracker.close)
             run.status = "running"
             stream = self._infer(chain([first], self.frames), pose, reid)
             tracking_done, decided = threading.Event(), threading.Event()
@@ -203,7 +203,7 @@ class Session:
             deciding.start()
             emitting.start()
 
-            def drain():  # yarıda durdurulunca iş parçacıkları dosyalar kapanmadan biter
+            def drain():
                 if run.stop_event.is_set():
                     deciding.join(20)
                     emitting.join(20)

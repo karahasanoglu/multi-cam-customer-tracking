@@ -15,7 +15,7 @@ EDGE_SEC = 2.0
 FLICKER = 2.0
 ORPHAN = 5.0
 BIMODAL_COS, BIMODAL_SHARE, BIMODAL_MIN = .45, .2, 20
-HEAD_Z = 1.0   # görünürlük denetiminde izdüşürülen nokta yüksekliği (m)
+HEAD_Z = 1.0
 
 
 def _gid_lookup(rows, gid):

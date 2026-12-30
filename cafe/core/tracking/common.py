@@ -18,7 +18,7 @@ from cafe.core.tracking.draw import draw_info, draw_person
 from cafe.core.tracking.reid import Relinker
 from cafe.core.tracking.runtime_io import open_csv, open_source, publish, staging_directory, write_metadata
 
-EDGE_PX, EDGE_RATIO = 3, 0.1   # yan kenara bu kadar yakın ve eni boyunun bu oranından dar kutu atılır
+EDGE_PX, EDGE_RATIO = 3, 0.1
 
 
 def parse_args():

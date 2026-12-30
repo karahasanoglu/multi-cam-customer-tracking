@@ -12,7 +12,7 @@ from cafe.core.multicam import table_stats
 from cafe.core.results import build
 
 ROOT = build.OUT / "sessions"
-MIN_SEC = 10.0   # bundan kısa oturum kaydedilmez
+MIN_SEC = 10.0
 TRACK_COLS = ["frame", "time_sec", "camera", "local_id", "global_id", "local_table", "shared_table", "status", "posture",
               "zone", "x1", "y1", "x2", "y2"]
 

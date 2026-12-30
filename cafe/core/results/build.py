@@ -20,7 +20,7 @@ from cafe.core.video import GridWriter, compose_panes, frame_path
 
 OUT = config.OUT_DIR / "dashboard"
 PANE = (960, 540)
-SEGMENT_GAP = 1.0  # sn; kişinin bir kameradaki görünme aralıkları bundan kısa kopuklukla bölünmez
+SEGMENT_GAP = 1.0
 THUMB_H = 200
 
 
@@ -121,7 +121,7 @@ def person_thumbs(out, seq, rows, size):
 
 
 FRAGMENT_SEC = 60.0
-FRAGMENT_CONFIRMED = .1  # karelerinin bu oranından azında birden çok kamerada doğrulanmış kimlik parçadır
+FRAGMENT_CONFIRMED = .1
 
 
 def fragments(known, staff):
@@ -145,7 +145,7 @@ def groups_of(periods, sittings):
     return out
 
 
-KINDS = {"diger": 0, "masa": 1, "kuyruk": 2}   # boxes.json'daki durum; 3 personel
+KINDS = {"diger": 0, "masa": 1, "kuyruk": 2}
 
 
 def boxes_of(tracks, state, staff, cams, sizes, frames):

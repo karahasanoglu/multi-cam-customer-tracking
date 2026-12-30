@@ -77,7 +77,7 @@ def prefetch(items, work, depth=3):
                 if stop.is_set():
                     return
             q.put(end)
-        except BaseException as exc:  # noqa: BLE001
+        except BaseException as exc:
             q.put(exc)
 
     thread = threading.Thread(target=produce, daemon=True)

@@ -1,18 +1,14 @@
-# Model ağırlıkları (repoda değil; README'deki models/ tablosuna bakın)
 models/
 *.pt
 *.pth
 
-# Büyük veri: kareler ve videolar (Cafe_Dataset.zip'ten yeniden üretilir)
 data/cafe_rt/sequences/*/cam*/frames/
 cafe/dashboard/clips/*/cam*/
 *.mp4
 *.zip
 
-# Sonuçlar ve kalibrasyon ara görüntüleri
 outputs/
 
-# Python, ortam ve araç dosyaları
 venv/
 .venv/
 __pycache__/
@@ -27,8 +23,6 @@ Thumbs.db
 desktop.ini
 .DS_Store
 
-# Aktivite verileri
 data/activity/
 
-# Elle yazılmış numara düzeltmeleri (yalnız yerelde)
 duzeltmeler.json

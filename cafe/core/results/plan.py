@@ -7,8 +7,8 @@ from cafe import config
 from cafe.core.multicam.camera_model import TABLE_TOP_M, load_sequence_rig
 from cafe.core.tracking import zones
 
-COUNTER_TOP_M = .95   # kasa bölgesi tezgâhın üstüne çizilir
-MAX_AREA_M2 = 25.0    # ufka yakın, izdüşümü bozulan çokgenler atlanır
+COUNTER_TOP_M = .95
+MAX_AREA_M2 = 25.0
 
 
 def _project(camera, poly, z):
@@ -63,7 +63,7 @@ def geometry(seq, cams, sizes):
         axis = np.asarray(m.R, float)[2][:2]
         pos = np.asarray(m.C, float)[:2]
         cameras[c] = {"pos": pos.round(3).tolist(), "dir": round(float(np.degrees(np.arctan2(axis[1], axis[0]))), 1)}
-    r = lambda p: np.asarray(p).round(3).tolist()  # noqa: E731
+    r = lambda p: np.asarray(p).round(3).tolist()
     return {"tables": {int(t): r(p) for t, p in sorted(tables.items())}, "counter": [r(p) for p in counter],
             "queue": [r(p) for p in queue], "cameras": cameras, "bounds": [*lo.round(3).tolist(), *hi.round(3).tolist()]}
 

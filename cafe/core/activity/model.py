@@ -2,8 +2,8 @@ import torch
 from torch import nn
 
 CLASSES = ["Working", "Eating", "Fighting", "Queueing", "Other"]
-SMOOTH = 10  # çıkarımda kişinin son SMOOTH penceresinin olasılık ortalaması
-N_BASE = 27  # pencerede maskesiz ilk N_BASE özellik (üst gövde noktaları)
+SMOOTH = 10
+N_BASE = 27
 
 
 class GAD(nn.Module):

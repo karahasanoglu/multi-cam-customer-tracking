@@ -5,7 +5,7 @@ import numpy as np
 
 from cafe.core.tracking.draw import draw_label
 
-FULL, EMPTY = (48, 48, 220), (70, 170, 40)  # BGR: dolu masa kırmızı, boş masa yeşil
+FULL, EMPTY = (48, 48, 220), (70, 170, 40)
 
 
 def table_polygons(area, shared, scale):

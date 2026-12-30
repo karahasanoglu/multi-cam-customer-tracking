@@ -35,7 +35,7 @@ SETTINGS = dict(
     queue_gain=.1, queue_order_bonus=.03,
 )
 SHOULDERS = (5, 6)
-FEET = dict(confidence=.5, bottom_fraction=.18)  # ankles: keypoint confidence, how close to the box bottom
+FEET = dict(confidence=.5, bottom_fraction=.18)
 
 
 @dataclass

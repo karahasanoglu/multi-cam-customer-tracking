@@ -19,8 +19,8 @@ MASA_COLS = [
     "ort_kisi_dolu_iken", "en_cok_kisi", "farkli_kisi", "ort_oturma_sn",
 ]
 KUYRUK_COLS = ["global_id", "baslangic_sn", "bitis_sn", "sure_sn", "kesik"]
-SEAT_BRIDGE_SEC = 10.0    # sn; aynı masadaki iki oturuş arasında köprülenebilen en uzun ara (bridge_seats)
-SIT_SHOULDER_MAX = 1.18   # m; duruş eşitliğinde bundan alçak omuz oturuyor sayılır
+SEAT_BRIDGE_SEC = 10.0
+SIT_SHOULDER_MAX = 1.18
 
 
 def frame_durations(t):

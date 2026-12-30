@@ -80,7 +80,7 @@ class Handler(SimpleHTTPRequestHandler):
         rel = urlparse(path).path.lstrip("/") or "index.html"
         root = sessions.ROOT if rel.startswith("sessions/") else STATIC
         target = (sessions.ROOT.parent / rel if root is sessions.ROOT else STATIC / rel).resolve()
-        return str(target if target.is_relative_to(root.resolve()) else STATIC / "-")  # klasör dışı yol: 404
+        return str(target if target.is_relative_to(root.resolve()) else STATIC / "-")
 
     def _json(self, data, code=200):
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")

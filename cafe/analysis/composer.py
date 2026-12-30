@@ -10,7 +10,7 @@ from cafe.core.video import compose_panes
 
 PANE = (768, 432)
 JPEG_QUALITY = 78
-PERSON_MEMORY_SEC = 2.0  # kişi bu kadar görünmezse listeden düşer
+PERSON_MEMORY_SEC = 2.0
 STAFF_KIND = 3
 LOG_HEADER = ("frame", "source_sec", "camera", "local_id", "raw_id", "display_id", "id_source", "is_staff",
               "processed_frame", "id_round", "id_last_frame", "tracker_id")
@@ -21,11 +21,11 @@ class FrameComposer:
         self.clip, self.cams, self.times, self.duration = clip, list(clip["cams"]), times, duration
         self.run, self.log, self.link = run, log, link
         self.table_last, self.table_full, self.table_since = {}, {}, {}
-        self.person = {}                    # numara -> [durum, masa, başlangıç sn, son görülme sn]
+        self.person = {}
         self.alerts, self.alert_id = deque(maxlen=30), 0
         self.seen_ids = set()
-        self.shown, self.table_rows = [], []  # (satır sırası, numara); (kare, masa, aktivite, olasılık)
-        self.shown_staff = defaultdict(lambda: [0, 0])  # numara -> gösterilen [müşteri, personel] kutusu
+        self.shown, self.table_rows = [], []
+        self.shown_staff = defaultdict(lambda: [0, 0])
 
     def setup(self, sizes, all_tables, decisions, video, id_writer):
         self.sizes, self.all_tables, self.decisions = sizes, all_tables, decisions

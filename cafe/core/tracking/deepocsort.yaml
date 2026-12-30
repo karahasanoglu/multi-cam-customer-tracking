@@ -1,23 +1,22 @@
 tracker:
   det_thresh: 0.2
-  max_age_sec: 8.0  # işlenen fps ile kare sayısına çevrilir
+  max_age_sec: 8.0
   min_hits: 1
-  iou_threshold: 0.2  # ayağa kalkınca kutu çok değişiyor, az örtüşme yeterli
+  iou_threshold: 0.2
   asso_func: iou
   delta_t: 3
   inertia: 0.2
-  w_association_emb: 1.0  # OSNet-IBN için (kafe modeliyle 2.0 idi); D_s önbellekli tarama: 0.5-4 arasında en iyisi
-  alpha_fixed_emb: 0.9    # görünüş belleğinin güncellenme ataleti (kafe modeliyle 0.95)
+  w_association_emb: 1.0
+  alpha_fixed_emb: 0.9
   aw_param: 0.5
   aw_off: true
   use_embeddings: true
-  use_cmc: false  # kamera sabit
+  use_cmc: false
 
 relink:
-  enabled: false  # örtüşmede izi bölmek yanlış birleştirmekten iyidir; birleştirme çevrimdışı kümelemeye bırakılır
-                  # (IBN ile D_s: açıkken yerel IDF1 0.9081, kapalıyken 0.9074 - fark yok)
-  sim: 0.75  # yeni track ile kayıp track arasındaki en düşük ReID benzerliği
-  gap_sec: 2.0  # bu kadar saniye önce kaybolan track'ler aday
-  speed: 4.0  # saniyede kutu yüksekliği cinsinden en fazla yer değiştirme
-  window: 3  # yeni track ilk bu kadar karesinde bağlanabilir
-  gallery: 30  # kayıp track'in son bu kadar ReID vektörü
+  enabled: false
+  sim: 0.75
+  gap_sec: 2.0
+  speed: 4.0
+  window: 3
+  gallery: 30

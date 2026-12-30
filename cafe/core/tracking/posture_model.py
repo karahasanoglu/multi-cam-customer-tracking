@@ -1,15 +1,14 @@
-
 import numpy as np
 import torch
 from torch import nn
 
 LABELS = ["Sitting", "Standing"]
-WINDOW = 15  # 5 fps'te 3 sn
+WINDOW = 15
 KPT_CONF_THR = 0.3
 FRAME_H = 1080
 N_FEATURES = 57
-SWITCH_CONF = 0.7  # histerezis: etiket ancak yeni karar bu güvenle
-SWITCH_FRAMES = 2  # bu kadar kare üst üste gelirse değişir
+SWITCH_CONF = 0.7
+SWITCH_FRAMES = 2
 
 
 def features(boxes, kpts, matched):

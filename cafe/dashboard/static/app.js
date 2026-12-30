@@ -1,5 +1,4 @@
 "use strict";
-// ---------- yardımcılar ----------
 const $ = id => document.getElementById(id), $$ = (q, r = document) => [...r.querySelectorAll(q)];
 const PATHS = {cup:'<path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9z"/><path d="M17 11h1.5a2.5 2.5 0 0 1 0 5H17M8 3c0 1.5 1 1.5 1 3M12 3c0 1.5 1 1.5 1 3"/>',
  live:'<circle cx="12" cy="12" r="2"/><path d="M8 8a5.7 5.7 0 0 0 0 8M16 8a5.7 5.7 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>', home:'<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
@@ -27,7 +26,6 @@ function toast(title, text) { const t = document.createElement("div"); t.classNa
 function tabs(id, show) { const b = $$("button", $(id)); b.forEach(x => x.onclick = () => { b.forEach(y => y.classList.toggle("on", y === x)); show(x.dataset.t || x.dataset.m); }); return v => b.find(x => (x.dataset.t || x.dataset.m) === v).click(); }
 const views = root => t => $$(":scope > [data-v]", root).forEach(v => v.hidden = v.dataset.v !== t);
 
-// ---------- durum, gezinme, tema ----------
 const PAGES = {live: ["Live", "Four cameras analysed together: tables, queue and people."], overview: ["Overview", "Summary of the selected analysis session."],
   recordings: ["Recording Analysis", "Watch the processed footage of a session."], people: ["Person Tracking", "Global IDs, cameras and visible time of every detected person."],
   analytics: ["Analytics", "Table occupancy, queue and group statistics of the session."], settings: ["Settings", "Model and tracking parameters."]};
@@ -63,7 +61,6 @@ function showStatus() {
   D.complete ? set(`Analysis completed · ${info}`) : set(`Stopped early · ${info}`, "warn");
 }
 
-// ---------- mekân, klip ve oturum seçimi ----------
 const options = (list, sel) => list.map(([v, t]) => `<option value="${v}" ${v === sel ? "selected" : ""}>${t}</option>`).join("");
 const venues = () => [...new Map(clips.map(c => [c.venue, c.venue_name]))];
 const sessionName = s => `${s.clip_name} · ${when(s.started)}`;
@@ -86,7 +83,6 @@ $("rs-session").onchange = e => pickSession(e.target.value, venue);
 $("go-live").onclick = () => { const v = $("rs-session").value; if (v.startsWith("clip:") && ["idle", "done", "error"].includes(L.phase)) pickClip(v.slice(5)); location.hash = "live"; };
 $("rs-again").onclick = () => { location.hash = "live"; if (["idle", "done", "error"].includes(L.phase)) { if (D) { const c = D.clip_id; pickClip(c); } startLive(); } };
 
-// ---------- kutu çizimi (canlı ve kayıt) ----------
 const STATE = ["--else", "--seat", "--queue", "--staff"], PERSON = ["#17804f", "#8b57c9", "#b97a00", "#d03a82", "#2a6fc9", "#0b8080"];
 const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 function drawTile(cv, src, sw, sh, i, list, spots, occ, byPerson) {
@@ -107,11 +103,8 @@ function drawTile(cv, src, sw, sh, i, list, spots, occ, byPerson) {
   }
 }
 
-// ---------- kat planı ----------
-// Şematik plan: masalar gerçek yerlerine yakın durur, okunur kalsın diye eksenlere hizalanır, büyütülür ve üst üste binmesin
-// diye ayrılır; kameralar kendi yerindedir. Kasa ve kişiler yalnız Session Summary planındadır; sıra alanı çizilmez.
 function layout(geo) {
-  const [x0, y0, x1, y1] = geo.bounds, turn = y1 - y0 > x1 - x0, R = ([x, y]) => turn ? [y, -x] : [x, y];   // boyuna mekân yan çevrilir
+  const [x0, y0, x1, y1] = geo.bounds, turn = y1 - y0 > x1 - x0, R = ([x, y]) => turn ? [y, -x] : [x, y];
   const cams = Object.entries(geo.cameras).map(([c, m]) => { const [x, y] = R(m.pos); return {c, x, y, dir: m.dir - (turn ? 90 : 0), w: 0, h: 0, fixed: true}; });
   const size = v => Math.min(1.75, Math.max(1, v)), CH = .24, GAP = .12;
   const tables = Object.entries(geo.tables).map(([t, p]) => { const q = p.map(R), xs = q.map(v => v[0]), ys = q.map(v => v[1]), a = Math.min(...xs), b = Math.max(...xs), c = Math.min(...ys), d = Math.max(...ys); return {t, x: (a + b) / 2, y: (c + d) / 2, w: size(b - a), h: size(d - c), from: {x: (a + b) / 2, y: (c + d) / 2, w: b - a, h: d - c}}; });
@@ -123,15 +116,12 @@ function layout(geo) {
   const X = [...tables.flatMap(t => [t.x - t.w / 2 - CH, t.x + t.w / 2 + CH]), ...cams.map(c => c.x)], Y = [...tables.flatMap(t => [t.y - t.h / 2 - CH, t.y + t.h / 2 + CH]), ...cams.map(c => c.y)], M = .5;
   return {tables, cams, CH, R, box: [Math.min(...X) - M, Math.min(...Y) - M, Math.max(...X) + M, Math.max(...Y) + M]};
 }
-// Gerçek zemin konumu -> şematik plan: nokta, yakınındaki masalar plana çizilirken ne kadar kaydıysa o kadar kayar.
 function toPlan(lay, pos) {
   const [x, y] = lay.R(pos); let sw = 0, dx = 0, dy = 0;
   for (const t of lay.tables) { const f = t.from, d = Math.hypot(Math.max(0, Math.abs(x - f.x) - f.w / 2), Math.max(0, Math.abs(y - f.y) - f.h / 2)), w = 1 / (d + .1) ** 2; sw += w; dx += w * (t.x - f.x); dy += w * (t.y - f.y); }
   for (const c of lay.cams) sw += 1 / (Math.hypot(x - c.x, y - c.y) + .1) ** 2;
   return [x + dx / sw, y + dy / sw];
 }
-// Bütün karelerde kişi -> çizim konumu (metre). Masanın üstüne düşen kişi en yakın kenara alınır; ölçüm titreyince karşı
-// kenara atlamasın diye masadan ayrılana kadar aynı kenarda kalır.
 function planTracks(lay, timeline) {
   const side = {}, M = .12;
   return timeline.map(fr => new Map(fr.pos.map(([id, x, y]) => {
@@ -144,13 +134,12 @@ function planTracks(lay, timeline) {
     return [id, p];
   })));
 }
-// Kasa: masalar yerinden oynamaz, üst üste biniyorsa kasa kayar ve gerekirse küçülür.
 function counterBox(geo, lay) {
   if (!geo.counter?.length) return null;
   const q = geo.counter.flat().map(lay.R), xs = q.map(v => v[0]), ys = q.map(v => v[1]), a = Math.min(...xs), b = Math.max(...xs), c = Math.min(...ys), d = Math.max(...ys), G = lay.CH + .1;
   const [x0, y0, x1, y1] = lay.box, inn = (v, lo, hi) => Math.min(hi, Math.max(lo, v)), mid = toPlan({...lay, R: p => p}, [(a + b) / 2, (c + d) / 2]);
   let best = null;
-  for (let k = 1; k > .3; k -= .1) {   // yerine yakınlık, boyutunu korumaktan önemlidir
+  for (let k = 1; k > .3; k -= .1) {
     const w = Math.max(1.1, Math.min(2.2, b - a) * k), h = Math.max(.6, Math.min(2.2, d - c) * k);
     for (let i = -15; i <= 15; i++) for (let j = -15; j <= 15; j++) {
       const x = inn(mid[0] + i * .1, x0 + w / 2 + .12, x1 - w / 2 - .12), y = inn(mid[1] + j * .1, y0 + h / 2 + .12, y1 - h / 2 - .12), cost = Math.hypot(x - mid[0], y - mid[1]) + .8 * (1 - k);
@@ -161,8 +150,6 @@ function counterBox(geo, lay) {
   }
   return best;
 }
-// Aynı çalışanı iki kamera ayrı numarayla görebilir. Birlikte yakın duran (ortanca 1,5 m) ve hiçbir kameranın aynı anda
-// görmediği iki personelden, ikisi de varken yalnız uzun süre görüneni çizilir. Dönüş: {numara: [yerine çizilen, ...]}.
 function staffTwins(d) {
   const pos = {}, out = {}, staff = d.people.filter(p => p.staff).sort((a, b) => b.visible - a.visible);
   d.timeline.forEach((fr, k) => fr.pos.forEach(([id, x, y]) => { (pos[id] ||= new Map()).set(k, [x, y]); }));
@@ -173,7 +160,6 @@ function staffTwins(d) {
   }));
   return out;
 }
-// Kişiler: numaralı nokta (personel S) ve son 3 saniyenin izi; kareler arasında konum ara değerlenir.
 function drawPeople(g, t, i) {
   const lay = D.plan.layout, [x0, y0, x1] = lay.box, s = 440 / (x1 - x0), T = D.times, tracks = D.tracks ||= planTracks(lay, D.timeline).map(m => new Map([...m].map(([id, p]) => [id, [(p[0] - x0) * s, (p[1] - y0) * s]]))), at = k => tracks[k];
   const next = i + 1 < T.length ? at(i + 1) : null, f = next ? Math.min(1, Math.max(0, (t - T[i]) / (T[i + 1] - T[i]))) : 0; let from = i, lines = "", dots = "";
@@ -205,7 +191,6 @@ function drawPlan(box, geo, occ, share, people) {
 }
 const planLegend = (occ, n) => `<span><i style="background:var(--g1);border:1.5px solid var(--accent)"></i>Occupied (${occ})</span><span><i style="background:var(--panel);border:1.5px solid var(--muted)"></i>Empty (${n - occ})</span><b class="end" style="color:var(--text)">${occ} / ${n} tables</b>`;
 
-// ---------- canlı ----------
 tabs("lv-tabs", views($("lv-tabs").parentElement))("plan");
 const camSel = v => { L.cam = v; $("stage").classList.toggle("single", v !== "all"); $$("#lv-tiles .tile").forEach((t, i) => t.classList.toggle("sel", String(i) === v)); $$("#lv-cams button").forEach(b => b.classList.toggle("on", b.dataset.c === v)); drawLive(); };
 function idleTiles() {
@@ -310,7 +295,6 @@ function drawLive() {
   $("lv-tables").innerHTML = s ? `<tr><th>Table</th><th>People</th><th>Activity</th><th class="r">Occupied for</th></tr>` + s.tables.map(t => `<tr><td><i class="led ${t.full ? "" : "off"}"></i><b>${tab(t.id)}</b></td><td>${t.count || (t.full ? 0 : dash)}</td><td>${t.activity || dash}</td><td class="r">${t.full ? fmt(s.t - t.since) : "Empty"}</td></tr>`).join("") : '<tr><td class="muted" style="border:0">Start the analysis to see the tables.</td></tr>';
 }
 
-// ---------- grafikler ----------
 const xticks = T => { const st = [5, 10, 15, 30, 60, 120].find(s => T / s <= 7) || 300; return Array.from({length: Math.floor(T / st) + 1}, (_, i) => i * st); };
 function frameOf(box, ymax, unit, h = 220) {
   const W = Math.max(280, box.clientWidth), m = {l: 42, r: 12, t: 10, b: 24}, X = t => m.l + (W - m.l - m.r) * t / D.duration, Y = v => m.t + (h - m.t - m.b) * (1 - v / ymax), n = Math.min(4, ymax);
@@ -335,7 +319,6 @@ function timeline(box, rows) {
   box.innerHTML = g + "</svg>"; tips(box, " · click to watch"); $$("[data-t]", box).forEach(e => e.onclick = () => jump(+e.dataset.t));
 }
 
-// ---------- genel bakış ----------
 const previous = () => sessions.find(s => s.venue === D.venue && s.started < D.started);
 function delta(key, unit = "") { const p = previous(), a = D.kpi[key], b = p?.kpi[key]; if (a == null || b == null) return ""; const d = Math.round(a - b); return `<b>${d > 0 ? "↑ +" : d < 0 ? "↓ −" : "= "}${Math.abs(d)}${unit}</b> vs. previous session`; }
 let allSessions = false;
@@ -356,7 +339,6 @@ function renderOverview() {
   $$("#ov-sessions tr[data-id]").forEach(r => r.onclick = () => pickSession(r.dataset.id, r.dataset.v));
 }
 
-// ---------- kayıt analizi ----------
 const video = $("video"); let recMode = "ai", recTab = "views", ticking = false;
 const setRecTab = tabs("rc-tabs", t => { recTab = t; $$("#p-recordings > [data-v]").forEach(v => v.hidden = v.dataset.v !== t); $("rc-mode").hidden = t !== "views"; tick(); });
 tabs("rc-mode", m => { recMode = m; tick(); });
@@ -405,7 +387,6 @@ function renderRecordings() {
   f.onchange = draw; draw(); tick();
 }
 
-// ---------- kişi takibi ----------
 let person = null, pageNo = 0, sort = ["id", 1]; const PER = 9;
 const path = p => Object.entries(p.cams).filter(([, s]) => s.length).sort((a, b) => a[1][0][0] - b[1][0][0]).map(([c]) => +c);
 const face = p => p.thumbs.length ? `<img class="face" src="${D.base + p.thumbs[0].src}" alt="">` : '<span class="face"></span>';
@@ -437,7 +418,6 @@ function showPerson() {
   timeline($("pp-line"), rows); $$(".shots button", box).forEach(b => b.onclick = () => jump(+b.dataset.t));
 }
 
-// ---------- analiz ----------
 function renderAnalytics() {
   const k = D.kpi, G = D.groups, used = D.tables.filter(t => t.occ_ratio > 0).length;
   $("an-kpis").innerHTML = kpi("users", "Total people", k.unique_people, delta("unique_people")) + kpi("table", "Table occupancy rate", k.avg_occupancy + "%", delta("avg_occupancy", " pp")) + kpi("users", "Detected groups", G.length) + kpi("clock", "Average queue time", k.avg_wait != null ? fmt(k.avg_wait) : "–", delta("avg_wait", " s"));
@@ -456,19 +436,17 @@ function renderAnalytics() {
   $("an-finds").innerHTML = [["bars", "Busiest moment", fmt(busy.t), count(busy.people, "people") + " inside"], ["clock", "Average queue time", k.avg_wait != null ? fmt(k.avg_wait) : "–", k.waiting_people ? `${count(k.waiting_people, "people")} waited` : "Nobody waited"], ["users", "Most common group", N ? best.n.split(" (")[0] : "–", N ? `${Math.round(100 * best.v / N)}% (${best.v} of ${N})` : "No groups"], ["seat", "Average sitting time", k.avg_sit != null ? fmt(k.avg_sit) : "–", "within this session"]].map(([i, a, b, c]) => `<div>${ic(i, 26)}<span>${a}</span><strong>${b}</strong><span>${c}</span></div>`).join("");
 }
 
-// ---------- ayarlar ----------
 let params = null;
 async function renderSettings() {
   params ||= await json("api/settings");
   $("st-params").innerHTML = params.map(([t, rows]) => `<div class="card"><h3>${t}</h3><table>${rows.map(([a, b]) => `<tr><td class="muted">${a}</td><td class="r"><b>${b}</b></td></tr>`).join("")}</table></div>`).join("");
 }
 
-// ---------- açılış ----------
 (async () => {
   setTheme(document.documentElement.dataset.theme); showAlerts();
   let live; [clips, sessions, live] = await Promise.all([json("api/clips"), json("api/sessions"), json("api/live/info")]);
   if (!clips.length) { showStatus(); $("lv-start").disabled = true; const b = $("lv-banner"); b.hidden = false; b.className = "banner bad"; b.textContent = "No clips found. Copy the clip folders into cafe/dashboard/clips and restart the dashboard."; return; }
   const busy = ["starting", "running"].includes(live.status), first = busy ? live.clip : (sessions[0]?.clip_id && clips.some(c => c.id === sessions[0].clip_id) ? sessions[0].clip_id : clips[0].id);
   pickClip(first); route();
-  if (busy) { modal(); setPhase("starting"); follow(); }   // sayfa yenilendiyse süren analize bağlanır
+  if (busy) { modal(); setPhase("starting"); follow(); }
 })();

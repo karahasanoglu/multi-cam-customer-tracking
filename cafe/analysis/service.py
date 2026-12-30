@@ -18,7 +18,7 @@ class Service:
         self.lock, self.live = threading.Lock(), None
 
     def start(self, clip, ids):
-        from cafe.analysis.session import Session  # burada: torch'u kimlik alt süreci de yüklemesin
+        from cafe.analysis.session import Session
         with self.lock:
             if self.live is not None:
                 self.live.stop()
@@ -67,7 +67,7 @@ def answer(service, connection):
             reply = True, getattr(service, name)(*args)
         except EOFError:
             return
-        except Exception:  # noqa: BLE001
+        except Exception:
             reply = False, traceback.format_exc()
         try:
             connection.send(reply)
@@ -79,7 +79,7 @@ def accept(service, listener):
     while True:
         try:
             connection = listener.accept()
-        except Exception:  # noqa: BLE001
+        except Exception:
             continue
         threading.Thread(target=answer, args=(service, connection), daemon=True).start()
 
@@ -87,7 +87,7 @@ def accept(service, listener):
 def main():
     full_speed()
     key = bytes.fromhex(sys.stdin.readline().strip())
-    os.dup2(os.open(os.devnull, os.O_RDONLY), 0)  # Windows'ta okunan stdin, torch'un yüklenmesini kilitliyor
+    os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
     service = Service()
     listener = Listener(("127.0.0.1", 0), backlog=16, authkey=key)
     print(f"READY {listener.address[1]}", flush=True)

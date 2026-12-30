@@ -2,7 +2,7 @@
 import numpy as np
 
 W, CENTER = 25, 12
-MIN_MATCHED = 13  # pencerede en az bu kadar pose'u eşleşmiş kare
+MIN_MATCHED = 13
 N_BASE = 27
 
 

@@ -12,8 +12,8 @@ from cafe.core.multicam import tracklet_ids
 from cafe.core.multicam.camera_model import load_sequence_rig
 from cafe.core.tracking import zones
 
-THRESHOLD = 0.80  # kameralar arası medyan kosinüs; cafe.tools.staff_tool check ile sınanır
-MIN_CLEAN = 5     # bir kameradaki ortalamaya en az bu kadar temiz kırpıntı
+THRESHOLD = 0.80
+MIN_CLEAN = 5
 
 
 def venue_of(seq):

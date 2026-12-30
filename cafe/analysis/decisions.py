@@ -15,8 +15,8 @@ from cafe.core.activity.grouping.common import CLASSES, normalize
 from cafe.core.multicam import table_stats
 
 MIN_SIT_SEC = 5.0
-PROB_LAG = 10          # kare; masa olasılığı bu kadar ileriyi gören durumla hesaplanır
-LABEL_SPAN = (40, 20)  # kare; masa etiketi bu aralıktaki olasılıklardan (geri, ileri)
+PROB_LAG = 10
+LABEL_SPAN = (40, 20)
 
 
 class DecisionMaker:
@@ -24,7 +24,7 @@ class DecisionMaker:
         self.cams, self.run, self.log, self.link, self.tracker = cams, run, log, link, tracker
         self.net, self.mean, self.std = gad
         self.multi_queue = multi_queue
-        self.frames = {}                    # kare -> {numara: (durum, masa)}
+        self.frames = {}
         self.embedded, self.visible = {}, {}
         self.embedded_to, self.prob_to = 0, 0
         self.table_prob = defaultdict(dict)

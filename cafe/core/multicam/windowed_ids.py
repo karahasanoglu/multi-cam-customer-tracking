@@ -12,10 +12,10 @@ from cafe.core.multicam.resolve import resolve_ids
 from cafe.core.tracking import zones
 from cafe.core.video import source_times
 
-WINDOW_SEC = 90      # kimlik turunun baktığı geçmiş
-TURN_SEC = 10        # turlar arası (işlenen kare zamanında); yayın gecikmesine (live.LAG_SEC) eşit
-RAW_MIN_ROWS = 25    # çevrimiçi kimliğin numaraya bağlanması için turda en az bu kadar kayıt
-RAW_MIN_SHARE = .8   # ve kayıtlarının en az bu oranı aynı numarada
+WINDOW_SEC = 90
+TURN_SEC = 10
+RAW_MIN_ROWS = 25
+RAW_MIN_SHARE = .8
 
 
 def _prune(evidence, start):

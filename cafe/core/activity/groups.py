@@ -5,8 +5,8 @@ import torch
 from cafe import config
 from cafe.core.activity.model import SMOOTH
 
-STEP = 6  # aktivite verisinde ardışık 5 fps kareleri arası kaynak kare farkı
-UPPER = [5, 6, 7, 8, 9, 10]  # omuz, dirsek, bilek
+STEP = 6
+UPPER = [5, 6, 7, 8, 9, 10]
 
 
 def visibility(kpts):

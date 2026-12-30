@@ -17,12 +17,12 @@ from cafe.core.video import source_times
 FIXES = Path(__file__).parent / "duzeltmeler.json"
 
 
-STAFF_MIN_ROWS = 25   # numaranın personel sayılması için en az bu kadar kutu
-STAFF_SHARE = .5      # ve kutularının en az bu payı personel izinde
-STAFF_VIEWS, STAFF_VIEW_ROWS = 3, 10   # bu kadar kamerada (her birinde en az bu kadar kutu) görülen, kayda uymayan müşteridir
+STAFF_MIN_ROWS = 25
+STAFF_SHARE = .5
+STAFF_VIEWS, STAFF_VIEW_ROWS = 3, 10
 STAFF_WAIT = 100
-STAFF_SURE = 8        # bu kadar bakışta kayda uyup çoğunluğu sağlamış numara oturum sonuna kadar personel kalır
-STAFF_EVERY = 5       # kayıtlı personel görünüşüne bu kadar karede bir bakılır
+STAFF_SURE = 8
+STAFF_EVERY = 5
 
 
 def load_fixes(seq):
@@ -84,7 +84,7 @@ def worker(inq, outq, seq, cams, sizes, overrides):
     full_speed()
     try:
         _work(inq, outq, seq, cams, sizes)
-    except Exception:  # noqa: BLE001
+    except Exception:
         outq.put(("error", traceback.format_exc()))
 
 

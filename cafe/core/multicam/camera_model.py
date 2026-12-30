@@ -86,7 +86,7 @@ def load_cameras(path):
     return {int(c): Camera.from_dict(d) for c, d in data["cameras"].items()}
 
 
-TABLE_TOP_M = .75      # masa çokgenleri masa üstüne çizilir; zemin planına bu yükseklikte izdüşürülür
+TABLE_TOP_M = .75
 TABLE_MATCH_M = .8
 
 
