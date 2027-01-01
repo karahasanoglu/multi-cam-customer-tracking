@@ -10,7 +10,7 @@ import torch
 from ultralytics import YOLO
 
 from cafe import config
-from cafe.analysis import finalize, recording
+from cafe.analysis import finalize, recording, table_map
 from cafe.analysis.broadcast import Broadcaster
 from cafe.analysis.composer import LOG_HEADER, PANE, FrameComposer
 from cafe.analysis.decisions import DecisionMaker
@@ -41,7 +41,7 @@ def models(device):
 
 
 class Session:
-    def __init__(self, clip, ids=METHODS[0]):
+    def __init__(self, clip, ids=METHODS[0], table_model=False):
         self.clip, self.seq, self.cams = clip, clip["seq"], list(clip["cams"])
         self.times = source_times(self.seq)
         self.duration = self.times[-1] + 1 / config.FPS
@@ -54,6 +54,7 @@ class Session:
         self.video_path = config.OUT_DIR / "live_ids" / f".{uuid4().hex}.mp4"
         self.final, self.saved = {"status": "waiting", "step": ""}, {"status": "none", "id": None}
         self.plan = self.spots = self.tracker = None
+        self.table_model, self.table_source = table_model, None
 
     def start(self):
         threading.Thread(target=self._work, daemon=True).start()
@@ -75,6 +76,7 @@ class Session:
         return {"paused": run.paused.is_set(), "session": self.saved, "spots": self.spots, "clip": self.clip.get("id"),
                 "lag_frames": run.lag, "status": run.status, "error": run.error, "seq": self.seq,
                 "processed": run.processed, "total": len(self.times), "emitted": run.emitted, "plan": self.plan,
+                "table_source": self.table_source,
                 "timing": {k: round(v, 1) for k, v in list(run.timing.items())},
                 "elapsed": round(time.time() - self.started, 1), "final": self.final,
                 "ids": {**self.link.info(), "log": str(self.id_log)}}
@@ -127,6 +129,8 @@ class Session:
         self.areas = zones.load_sequence(seq, cams, self.sizes)
         self.device = 0 if torch.cuda.is_available() else "cpu"
         loaded = models(self.device)
+        if self.table_model:
+            self.areas, self.table_source = table_map.apply(seq, cams, self.sizes, self.areas, len(self.times), self.device)
         self.tracker = FrameTracker(cams, self.times, self.sizes, self.rig, self.areas, self.device, loaded, self.log,
                                     self.link.send)
         self.link.start(self.sizes, bool(staff.load_registry(staff.venue_of(seq))["people"]))
@@ -134,7 +138,7 @@ class Session:
         self.decisions = DecisionMaker(cams, self.run, self.log, self.link, self.tracker, loaded["group"], multi_queue)
         all_tables = sorted({t for c in cams for t in self.rig.tables[c].values()})
         self.composer.setup(self.sizes, all_tables, self.decisions, video, id_writer)
-        self.spots = build.table_spots(seq, cams, self.sizes)
+        self.spots = build.table_spots(seq, cams, self.sizes, self.areas)
         self.plan = plan.geometry(seq, cams, self.sizes)
         return first, loaded["pose"], loaded["reid"]
 

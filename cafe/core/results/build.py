@@ -64,7 +64,7 @@ def clean_grid(seq, cams, times, path):
         writer.close()
 
 
-def camera_images(out, info, sizes, middle):
+def camera_images(out, info, sizes, middle, areas):
     (out / "cams").mkdir(exist_ok=True)
     path = config.seq_config(info["sequence"], "tables")
     shared = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
@@ -73,8 +73,7 @@ def camera_images(out, info, sizes, middle):
         if img is None:
             continue
         cv2.imwrite(str(out / "cams" / f"cam{c:02d}.jpg"), cv2.resize(img, (480, 270)), [cv2.IMWRITE_JPEG_QUALITY, 80])
-        path = config.zones_path(info["sequence"], c)
-        area = zones.load(path if path.is_file() else None, sizes[c])
+        area = areas[c]
         roi = img.copy()
         zones.draw(roi, area)
         for t, poly in area.get("table", {}).items():
@@ -145,23 +144,24 @@ def boxes_of(tracks, state, staff, cams, sizes, frames):
     return [by.get(int(f), []) for f in frames]
 
 
-def table_spots(seq, cams, sizes):
+def table_spots(seq, cams, sizes, areas=None):
     path = config.seq_config(seq, "tables")
     shared = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    areas = areas or zones.load_sequence(seq, cams, sizes)
     out = []
     for c in cams:
-        area = config.zones_path(seq, c)
-        area = zones.load(area if area.is_file() else None, sizes[c])
+        area = areas[c]
         w, h = sizes[c]
         out.append({str(shared.get(str(c), {}).get(str(t), t)): [round(1e4 * float(p[:, 0].mean()) / w), round(1e4 * float(p[:, 1].mean()) / h)]
                     for t, p in area.get("table", {}).items()})
     return out
 
 
-def build(run, out=None, video=None, extra=None):
+def build(run, out=None, video=None, extra=None, areas=None):
     info = json.loads((run / "run.json").read_text(encoding="utf-8"))
     seq, cams = info["sequence"], info["cameras"]
     sizes = {int(c): s for c, s in json.loads((run / "evidence_meta.json").read_text(encoding="utf-8"))["sizes"].items()}
+    areas = areas or zones.load_sequence(seq, cams, sizes)
     out = out or OUT / "clips" / run.name
     out.mkdir(parents=True, exist_ok=True)
     for f in out.iterdir():
@@ -272,7 +272,7 @@ def build(run, out=None, video=None, extra=None):
         "staff": len(staff),
     }
 
-    camera_images(out, info, sizes, int(frames[len(frames) // 2]))
+    camera_images(out, info, sizes, int(frames[len(frames) // 2]), areas)
     target = out / "grid.mp4"
     if video is not None:
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(video), "-t", f"{duration:.2f}", "-c", "copy",
@@ -289,7 +289,7 @@ def build(run, out=None, video=None, extra=None):
             **(extra or {}), "clip_id": f"{seq}_" + "_".join(f"cam{c:02d}" for c in cams) + "_demo", "venue": venue,
             "venue_name": clips.venue_name(venue), "clip_name": clips.clip_name(seq), "sequence": seq, "duration": round(duration, 2),
             "cams": cams, "kpi": kpi}
-    data = {**head, "groups": groups_of(periods, sittings), "spots": table_spots(seq, cams, sizes),
+    data = {**head, "groups": groups_of(periods, sittings), "spots": table_spots(seq, cams, sizes, areas),
             "fps": config.FPS, "cameras": cameras, "has_activity": act is not None, "tables": tables,
             "people": people, "timeline": timeline, "plan": geometry,
             "periods": periods.to_dict("records"),

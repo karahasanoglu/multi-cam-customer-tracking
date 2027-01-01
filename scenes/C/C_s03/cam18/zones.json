@@ -27,6 +27,7 @@
   {
    "type": "table",
    "id": 2,
+   "keep_drawn": true,
    "points": [
     [
      1639,

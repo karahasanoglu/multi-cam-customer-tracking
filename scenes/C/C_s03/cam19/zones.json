@@ -71,6 +71,7 @@
   {
    "type": "table",
    "id": 4,
+   "keep_drawn": true,
    "points": [
     [
      436,

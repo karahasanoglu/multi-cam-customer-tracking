@@ -102,11 +102,15 @@
 
   <section id="p-analytics">
     <div class="kpis" id="an-kpis"></div>
+    <div class="cols half"><div class="card"><h3>Table Timeline<span class="muted end" id="an-source"></span></h3><div class="chart" id="an-timeline"></div><div class="legend" id="an-tl-legend"></div></div>
+      <div class="card"><h3>When Tables Were Free</h3><div class="xscroll"><table id="an-free"></table></div></div></div>
     <div class="cols half"><div class="card"><h3>Table Occupancy<span class="muted end" id="an-nt"></span></h3><div class="cols planrow"><div class="plan" id="an-plan"></div><table id="an-tables"></table></div></div>
       <div class="card"><h3>Queue Durations</h3><div class="cols queuerow"><div><p class="cap">People in the queue over time</p><div class="chart" id="an-queue"></div></div><div><p class="cap">How long people waited</p><table id="an-dist"></table></div></div></div></div>
     <div class="cols half"><div class="card"><h3>Group Activities</h3><div class="cols grouprow"><div class="donut" id="an-donut"></div><table id="an-sizes"></table></div>
         <p class="cap" style="margin-top:18px">What each table was doing</p><div class="chart" id="an-act"></div><div class="legend" id="an-legend"></div></div>
       <div class="card"><h3><i data-i="star"></i>Key Findings</h3><div class="finds" id="an-finds"></div></div></div>
+    <div class="cols half"><div class="card"><h3>Where People Spent Time<span class="seg end" id="an-heat-mode"><button data-m="all" class="on">Everyone</button><button data-m="moving">Not seated</button></span></h3><div class="plan" id="an-heat"></div><div class="legend" id="an-heat-legend"></div></div>
+      <div class="card"><h3>Compare Sessions<select id="cmp-other" class="end" aria-label="Session to compare with"></select></h3><div class="xscroll"><table id="cmp-table"></table></div><div id="cmp-tables"></div></div></div>
   </section>
 
   <section id="p-settings">

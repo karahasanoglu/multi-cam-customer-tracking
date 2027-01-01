@@ -48,8 +48,8 @@ def save(session, last):
         pd.DataFrame([r for r in session.composer.table_rows if r[0] <= last], columns=["frame", "table", "activity", "prob"]
                      ).to_csv(run / "activity.csv", index=False)
         info = {"id": sid, "kind": "live", "started": session.started, "ended": time.time(),
-                "complete": last >= len(session.times)}
-        build.build(run, out, video=session.video_path, extra=info)
+                "complete": last >= len(session.times), "table_source": session.table_source}
+        build.build(run, out, video=session.video_path, extra=info, areas=session.areas)
         out.rename(ROOT / sid)
     finally:
         shutil.rmtree(work, ignore_errors=True)

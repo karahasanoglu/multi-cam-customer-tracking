@@ -216,7 +216,9 @@ time on the first analysis.
 
 ### Table segmentation (`best_table_seg.pt`)
 
-Not used in the running system; the tables come from hand-drawn zones.
+Off by default: the tables come from hand-drawn zones. With `python -m cafe.dashboard.serve --table`, `analysis/table_map.py`
+runs the model once at session start, merges the detections of 20 frames per camera and matches them to the hand-drawn tables
+in the image. The floor plan still uses the hand-drawn tables. The effect on table assignment was not measured.
 
 | Precision | Recall | F1 | mAP50 |
 |---|---|---|---|

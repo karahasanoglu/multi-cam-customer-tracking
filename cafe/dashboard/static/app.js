@@ -160,8 +160,12 @@ function staffTwins(d) {
   }));
   return out;
 }
+function planPoints() {
+  const lay = D.plan.layout, [x0, y0, x1] = lay.box, s = 440 / (x1 - x0);
+  return D.tracks ||= planTracks(lay, D.timeline).map(m => new Map([...m].map(([id, p]) => [id, [(p[0] - x0) * s, (p[1] - y0) * s]])));
+}
 function drawPeople(g, t, i) {
-  const lay = D.plan.layout, [x0, y0, x1] = lay.box, s = 440 / (x1 - x0), T = D.times, tracks = D.tracks ||= planTracks(lay, D.timeline).map(m => new Map([...m].map(([id, p]) => [id, [(p[0] - x0) * s, (p[1] - y0) * s]]))), at = k => tracks[k];
+  const T = D.times, tracks = planPoints(), at = k => tracks[k];
   const next = i + 1 < T.length ? at(i + 1) : null, f = next ? Math.min(1, Math.max(0, (t - T[i]) / (T[i + 1] - T[i]))) : 0; let from = i, lines = "", dots = "";
   while (from > 0 && T[i] - T[from - 1] <= 3) from--;
   for (const [id, p] of at(i)) {
@@ -315,7 +319,7 @@ const barPath = (x, y, w, h) => { const r = Math.min(4, w / 2, h); return `M${x}
 function timeline(box, rows) {
   const W = Math.max(320, box.clientWidth), l = 74, rh = 32, H = rows.length * rh + 24, X = t => l + (W - l - 8) * t / D.duration;
   let g = `<svg viewBox="0 0 ${W} ${H}" height="${H}">` + xticks(D.duration).map(t => `<line x1="${X(t)}" x2="${X(t)}" y1="18" y2="${H}" stroke="var(--grid)"/><text x="${X(t)}" y="11" text-anchor="middle" font-size="11">${fmt(t)}</text>`).join("");
-  rows.forEach((r, i) => { const y = 24 + i * rh; g += `<text x="0" y="${y + 14}" font-size="12.5" font-weight="600">${r.name}</text><line x1="0" x2="${W}" y1="${y + 26}" y2="${y + 26}" stroke="var(--grid)"/>` + r.segs.map(([a, b, n]) => `<rect x="${X(a)}" y="${y}" width="${Math.max(3, X(b) - X(a))}" height="18" rx="4" fill="${r.color}" style="cursor:pointer" data-t="${a}" data-c="${r.cam ?? ""}" data-tip="${n || r.name}: <b>${fmt(a)} – ${fmt(b)}</b>"/>`).join(""); });
+  rows.forEach((r, i) => { const y = 24 + i * rh; g += `<text x="0" y="${y + 14}" font-size="12.5" font-weight="600">${r.name}</text><line x1="0" x2="${W}" y1="${y + 26}" y2="${y + 26}" stroke="var(--grid)"/>` + r.segs.map(([a, b, n, c]) => `<rect x="${X(a)}" y="${y}" width="${Math.max(3, X(b) - X(a))}" height="18" rx="4" fill="${c || r.color}" style="cursor:pointer" data-t="${a}" data-c="${r.cam ?? ""}" data-tip="${n || r.name}: <b>${fmt(a)} – ${fmt(b)}</b>"/>`).join(""); });
   box.innerHTML = g + "</svg>"; tips(box, " · click to watch"); $$("[data-t]", box).forEach(e => e.onclick = () => jump(+e.dataset.t));
 }
 
@@ -434,6 +438,90 @@ function renderAnalytics() {
   $("an-legend").innerHTML = act.length ? cls.filter(c => act.some(t => t.activity[c])).map(c => `<span><i style="background:var(--${c})"></i>${c}</span>`).join("") : "";
   const busy = D.timeline.reduce((a, b) => b.people > a.people ? b : a), best = kinds.reduce((a, b) => b.v > a.v ? b : a);
   $("an-finds").innerHTML = [["bars", "Busiest moment", fmt(busy.t), count(busy.people, "people") + " inside"], ["clock", "Average queue time", k.avg_wait != null ? fmt(k.avg_wait) : "–", k.waiting_people ? `${count(k.waiting_people, "people")} waited` : "Nobody waited"], ["users", "Most common group", N ? best.n.split(" (")[0] : "–", N ? `${Math.round(100 * best.v / N)}% (${best.v} of ${N})` : "No groups"], ["seat", "Average sitting time", k.avg_sit != null ? fmt(k.avg_sit) : "–", "within this session"]].map(([i, a, b, c]) => `<div>${ic(i, 26)}<span>${a}</span><strong>${b}</strong><span>${c}</span></div>`).join("");
+  renderTableTimeline(); renderHeat(); renderCompare();
+}
+
+const TABLE_COLORS = {Empty: "var(--grid)", Occupied: "var(--else)", Working: "var(--Working)", Eating: "var(--Eating)", Fighting: "var(--Fighting)", Queueing: "var(--Queueing)", Other: "var(--Other)"};
+const mean = v => v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+function tableRuns(d, id) {
+  const runs = []; let last = null, seen = -9;
+  d.timeline.forEach((x, i) => {
+    const on = x.occ.includes(id), now = x.act[id]?.[0], end = d.timeline[i + 1]?.t ?? d.duration;
+    if (!on) last = null; else if (now) { last = now; seen = x.t; }
+    const kind = !on ? "Empty" : last && x.t - seen <= 3 ? last : "Occupied", run = runs.at(-1);
+    if (run && run[2] === kind) run[1] = end; else runs.push([x.t, end, kind]);
+  });
+  return runs;
+}
+function tableUse(d, id) {
+  const own = d.periods.filter(p => p.masa === id).sort((a, b) => a.baslangic_sn - b.baslangic_sn), full = own.filter(p => p.durum === "dolu"), free = own.filter(p => p.durum !== "dolu");
+  return {free: own.length ? free.reduce((a, p) => a + p.sure_sn, 0) : d.duration, longest: own.length ? Math.max(0, ...free.map(p => p.sure_sn)) : d.duration, starts: full.map(p => p.baslangic_sn), refills: free.filter(p => !p.kesik && p.baslangic_sn > 1).map(p => p.sure_sn)};
+}
+function renderTableTimeline() {
+  const rows = D.tables.map(t => ({id: t.id, runs: tableRuns(D, t.id)})), used = Object.keys(TABLE_COLORS).filter(k => rows.some(r => r.runs.some(s => s[2] === k)));
+  timeline($("an-timeline"), rows.map(r => ({name: tab(r.id), segs: r.runs.map(([a, b, k]) => [a, b, `${tab(r.id)} · ${k} for ${dur(b - a)}`, TABLE_COLORS[k]])})));
+  $("an-tl-legend").innerHTML = used.map(k => `<span><i style="background:${TABLE_COLORS[k]}"></i>${k === "Occupied" ? "Occupied, activity unknown" : k}</span>`).join("");
+  $("an-source").textContent = D.table_source ? `Table model: ${D.table_source.found} of ${D.table_source.total} outlines` : "Hand-drawn tables";
+  $("an-free").innerHTML = `<thead><tr><th>Table</th><th class="r">Free for</th><th class="r">Share</th><th class="r">Longest free</th><th>Became occupied at</th><th class="r">Free before refill</th></tr></thead><tbody>` + D.tables.map(t => { const u = tableUse(D, t.id), again = mean(u.refills);
+    return `<tr><td><b>${tab(t.id)}</b></td><td class="r">${dur(u.free)}</td><td class="r">${Math.round(100 * Math.min(1, u.free / D.duration))}%</td><td class="r">${dur(u.longest)}</td><td>${u.starts.length ? `<div class="times">${u.starts.map(s => `<button class="btn" data-t="${s}" title="Watch this moment">${s <= 1 ? "From the start" : fmt(s)}</button>`).join("")}</div>` : '<span class="muted">Never</span>'}</td><td class="r">${again == null ? "–" : dur(again)}</td></tr>`; }).join("") + "</tbody>";
+  $$("#an-free [data-t]").forEach(b => b.onclick = () => jump(+b.dataset.t));
+}
+
+let heatMode = "all";
+tabs("an-heat-mode", m => { heatMode = m; if (D) renderHeat(); });
+function smoothHeat(src, nx, ny, sigma) {
+  const R = Math.ceil(3 * sigma), k = Array.from({length: 2 * R + 1}, (_, i) => Math.exp(-((i - R) ** 2) / (2 * sigma ** 2))), sum = k.reduce((a, b) => a + b, 0);
+  const pass = (from, dx, dy) => { const out = new Float32Array(from.length);
+    for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const v = from[y * nx + x]; if (v) for (let i = -R; i <= R; i++) { const a = x + i * dx, b = y + i * dy; if (a >= 0 && a < nx && b >= 0 && b < ny) out[b * nx + a] += v * k[i + R] / sum; } }
+    return out; };
+  return pass(pass(src, 1, 0), 0, 1);
+}
+function renderHeat() {
+  const box = $("an-heat"), legend = $("an-heat-legend"); drawPlan(box, D.plan, new Set()); legend.innerHTML = ""; if (!D.plan) return;
+  const [x0, y0, x1, y1] = D.plan.layout.box, C = 5, W = 440, H = (y1 - y0) * W / (x1 - x0), nx = Math.ceil(W / C), ny = Math.ceil(H / C), cells = new Float32Array(nx * ny), tracks = planPoints();
+  D.staffIds ||= new Set(D.people.filter(p => p.staff).map(p => p.id));
+  D.timeline.forEach((fr, i) => {
+    const step = Math.min(1, Math.max(0, (D.times[i + 1] ?? D.duration) - D.times[i]));
+    for (const [id, , , kind] of fr.pos) {
+      if (D.staffIds.has(id) || (heatMode === "moving" && kind === "masa")) continue;
+      const p = tracks[i].get(id), x = Math.floor(p[0] / C), y = Math.floor(p[1] / C);
+      if (x >= 0 && x < nx && y >= 0 && y < ny) cells[y * nx + x] += step;
+    }
+  });
+  const heat = smoothHeat(cells, nx, ny, 2.6), top = heat.reduce((a, b) => Math.max(a, b), 0);
+  if (!top) { legend.innerHTML = "<span>Nobody to show in this view.</span>"; return; }
+  const cv = document.createElement("canvas"); cv.width = nx; cv.height = ny; const g = cv.getContext("2d"), img = g.createImageData(nx, ny);
+  heat.forEach((h, i) => { const v = Math.sqrt(h / top); if (v < .08) return; img.data.set([255 - 55 * v, 196 - 166 * v, 30 * v, 180 * v], 4 * i); });
+  g.putImageData(img, 0, 0);
+  box.firstElementChild.insertAdjacentHTML("beforeend", `<image href="${cv.toDataURL()}" x="0" y="0" width="${nx * C}" height="${ny * C}" preserveAspectRatio="none" pointer-events="none"/>`);
+  legend.innerHTML = `<span>Less time</span><span class="ramp"></span><span>More time</span><span class="end">Staff not included</span>`;
+}
+
+let other = null, otherId = null;
+$("cmp-other").onchange = e => { otherId = e.target.value; renderCompare(); };
+const mainActivity = d => { const sum = {}; d.tables.forEach(t => Object.entries(t.activity).forEach(([k, v]) => sum[k] = (sum[k] || 0) + v)); return Object.entries(sum).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null; };
+const COMPARE = [["Duration", d => d.duration, dur], ["Total people", d => d.kpi.unique_people, v => Math.round(v)], ["People inside on average", d => mean(d.timeline.map(x => x.people)), v => v.toFixed(1)],
+  ["Average occupancy", d => d.kpi.avg_occupancy, v => Math.round(v) + "%"], ["Peak occupancy", d => d.kpi.peak_occupancy, v => Math.round(v) + "%"], ["Free before refill", d => mean(d.tables.flatMap(t => tableUse(d, t.id).refills)), dur],
+  ["Average sitting time", d => d.kpi.avg_sit, dur], ["Average queue time", d => d.kpi.avg_wait, dur], ["People who waited", d => d.kpi.waiting_people, v => Math.round(v)],
+  ["Detected groups", d => d.groups.length, v => Math.round(v)], ["Average group size", d => mean(d.groups.map(g => g.size)), v => v.toFixed(1)], ["Main table activity", mainActivity, null]];
+function renderCompare() {
+  const list = sessions.filter(s => s.id !== D.id).sort((a, b) => (b.venue === D.venue) - (a.venue === D.venue) || b.started - a.started), pick = $("cmp-other"), table = $("cmp-table"), bars = $("cmp-tables");
+  pick.hidden = !list.length; bars.innerHTML = "";
+  if (!list.length) { table.innerHTML = '<tr><td class="muted" style="border:0">Analyse another clip to compare it with this session.</td></tr>'; return; }
+  if (!list.some(s => s.id === otherId)) otherId = list[0].id;
+  pick.innerHTML = options(list.map(s => [s.id, `${s.venue === D.venue ? "" : s.venue_name + " · "}${sessionName(s)}`]), otherId);
+  if (other?.id !== otherId) {
+    const want = otherId, shown = D; table.innerHTML = '<tr><td class="muted" style="border:0">Loading…</td></tr>';
+    json(list.find(s => s.id === want).base + "data.json").then(d => { other = d; if (D === shown && otherId === want) renderCompare(); }).catch(() => { if (D === shown && otherId === want) table.innerHTML = '<tr><td class="muted" style="border:0">This session could not be loaded.</td></tr>'; });
+    return;
+  }
+  const key = c => `<i class="led" style="background:var(--${c})"></i>`, show = (v, f) => v == null ? "–" : f ? f(v) : v;
+  table.innerHTML = `<thead><tr><th></th><th class="r">${key("g4")}This session</th><th class="r">${key("Working")}${other.clip_name}</th><th class="r">Difference</th></tr></thead><tbody>` + COMPARE.map(([name, get, f]) => { const a = get(D), b = get(other), gap = f && a != null && b != null ? a - b : null, size = gap == null ? "" : String(f(Math.abs(gap)));
+    return `<tr><td class="muted">${name}</td><td class="r"><b>${show(a, f)}</b></td><td class="r">${show(b, f)}</td><td class="r">${gap == null ? "–" : size === String(f(0)) ? "=" : (gap > 0 ? "+" : "−") + size}</td></tr>`; }).join("") + "</tbody>";
+  if (other.venue !== D.venue) return;
+  const ratio = (d, id) => d.tables.find(t => t.id === id)?.occ_ratio, ids = [...new Set([...D.tables, ...other.tables].map(t => t.id))].sort((a, b) => a - b);
+  const bar = (v, c) => v == null ? '<div class="muted">not in this session</div>' : `<div><span class="meter" style="width:${80 * Math.min(1, v)}%;background:var(--${c})"></span>${Math.round(100 * v)}%</div>`;
+  bars.innerHTML = `<p class="cap" style="margin-top:18px">Occupancy of each table</p><table>` + ids.map(id => `<tr><td style="width:52px"><b>${tab(id)}</b></td><td><div class="pair">${bar(ratio(D, id), "g4")}${bar(ratio(other, id), "Working")}</div></td></tr>`).join("") + "</table>";
 }
 
 let params = null;

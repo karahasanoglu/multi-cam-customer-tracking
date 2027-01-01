@@ -41,7 +41,7 @@ The model weights are not in the repo (about 68 MB). Download them from the shar
 | `posture_lstm.pt` | Sitting / standing |
 | `gad.pt` | GAD (Group Activity Detection): our own model that predicts what the people at a table are doing together, from their skeletons over 5 s (Conv1d + BiLSTM per person, self-attention over the group). It is not the model proposed in the Café paper |
 | `live_tracker/{camera,person,merge}_{A,B,C,E,F,all}.joblib` | Small decision models of the live number tracking: `camera` links a box to a track within the camera, `person` links the track to the right person, `merge` decides whether two numbers are the same person. A file with a venue letter was trained with that venue left out; if a venue has no file, `all` is used |
-| `best_table_seg.pt` | Table segmentation; not used by the running system |
+| `best_table_seg.pt` | Table segmentation; used only when the dashboard is started with `--table` |
 
 ## 2. Usage
 
@@ -58,6 +58,12 @@ enough: the analysis service (a separate process that uses the GPU) starts by it
 dashboard closes.
 
 - Another port: `--port 8801`.
+- Table outlines from the table model: `--table`. By default the hand-drawn tables in `scenes/` are used. With `--table`,
+  the model runs once per clip at session start on 20 frames of the first 10 s of every camera, and its outlines replace
+  the hand-drawn ones they overlap. Table numbers do not change, a table the model misses keeps its hand-drawn outline, and
+  an outline that matches no hand-drawn table is ignored. A table with `"keep_drawn": true` in `zones.json` always keeps its
+  hand-drawn outline (C_s03: tables drawn half on purpose, so that the man alone on the sofa is not seated at them). Queue, counter, staff and mirror zones stay hand-drawn. The
+  outlines are saved as images in `outputs/table_maps/<clip>/`.
 - A session that finishes or is stopped midway (at least 10 s) is saved under `outputs/dashboard/sessions/` and appears on
   the other pages. **Previous sessions are deleted every time the dashboard starts.**
 

@@ -55,11 +55,11 @@ class AnalysisClient:
     def running(self):
         return self.process is not None and self.process.poll() is None
 
-    def start(self, clip, ids):
+    def start(self, clip, ids, table_model=False):
         with self.lock:
             if not self.running():
                 self._launch()
-        return self._call("start", clip, ids)
+        return self._call("start", clip, ids, table_model)
 
     def request(self, name, *args):
         if self.process is None or self.port is None:

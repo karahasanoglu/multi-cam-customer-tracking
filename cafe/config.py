@@ -17,6 +17,7 @@ POSTURE_LSTM_MODEL = MODELS / "posture_lstm.pt"
 DEEPOCSORT = Path(__file__).resolve().parent / "core" / "tracking" / "deepocsort.yaml"
 
 GAD_MODEL = MODELS / "gad.pt"
+TABLE_MODEL = MODELS / "best_table_seg.pt"
 
 
 def sequence_dir(seq):

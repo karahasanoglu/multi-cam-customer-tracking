@@ -21,6 +21,7 @@ from cafe.dashboard.analysis_client import AnalysisClient, ServiceError
 STATIC = Path(__file__).parent / "static"
 ID_METHODS = ("window", "direct")
 ANALYSIS = AnalysisClient()
+OPTIONS = {"table_model": False}
 PREVIEWS, DURATIONS, PLANS = {}, {}, {}
 
 
@@ -55,7 +56,8 @@ def settings():
                            ["Cameras processed together", "Yes" if config.BATCH_CAMERAS else "No"]]],
         ["Tracking", [["Frames an ID waits before it is shown", live_tracker.LOOK], ["Frames needed to accept a new ID", live_tracker.HOLD],
                       ["People remembered per session", live_tracker.MAX_PEOPLE]]],
-        ["Tables and queue", [["Table counted as free after", f"{config.TABLE_EMPTY_SEC:g} s"], ["Shortest sitting counted", "5 s"],
+        ["Tables and queue", [["Table outlines", "Table model, at session start" if OPTIONS["table_model"] else "Hand-drawn"],
+                              ["Table counted as free after", f"{config.TABLE_EMPTY_SEC:g} s"], ["Shortest sitting counted", "5 s"],
                               ["Shortest wait counted", f"{config.QUEUE_MIN_SEC:g} s"],
                               ["Shortest activity segment", f"{config.ACT_MIN_SEC:g} s"]]],
     ]
@@ -117,7 +119,7 @@ class Handler(SimpleHTTPRequestHandler):
             if method not in ID_METHODS:
                 return self._json({"error": "unknown tracking method"}, 400)
             try:
-                return self._json(ANALYSIS.start(clip, method))
+                return self._json(ANALYSIS.start(clip, method, OPTIONS["table_model"]))
             except ServiceError as exc:
                 return self._json({"status": "error", "error": str(exc)}, 500)
         if url.path == "/api/live/stop":
@@ -196,7 +198,12 @@ class Server(ThreadingHTTPServer):
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--port", type=int, default=8800)
+    p.add_argument("--table", action="store_true",
+                   help="oturum başında masa çizimlerini masa modelinden çıkarır (varsayılan: elle çizilen masalar)")
     a = p.parse_args()
+    if a.table and not config.TABLE_MODEL.is_file():
+        p.error(f"masa modeli bulunamadı: {config.TABLE_MODEL}")
+    OPTIONS["table_model"] = a.table
     full_speed()
     server = Server(("127.0.0.1", a.port), Handler)
     sessions.clear()

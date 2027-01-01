@@ -11,12 +11,12 @@ class Service:
     def __init__(self):
         self.lock, self.live = threading.Lock(), None
 
-    def start(self, clip, ids):
+    def start(self, clip, ids, table_model=False):
         from cafe.analysis.session import Session
         with self.lock:
             if self.live is not None:
                 self.live.stop()
-            self.live = Session(clip, ids)
+            self.live = Session(clip, ids, table_model)
             self.live.start()
             return self.live.info()
 
